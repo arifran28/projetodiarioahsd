@@ -1,4 +1,3 @@
-[README.md](https://github.com/user-attachments/files/36844839/README.md)
 # Diário AHSD — Superdotação & Autoconhecimento
 
 Aplicativo web (PWA) de escrita livre e autoconhecimento para pessoas adultas com AH/SD.
