@@ -762,8 +762,6 @@
   }
 
   // ---------- D. Sobre ----------
-  const CHAVE_PIX = '67af4494-b884-4b62-a696-d825c8dc73ef';
-
   async function copiarTexto(texto) {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -786,13 +784,6 @@
   }
 
   function inicializarSobre() {
-    $('copiar-pix').addEventListener('click', async () => {
-      const ok = await copiarTexto(CHAVE_PIX);
-      $('status-pix').textContent = ok
-        ? 'Chave Pix copiada. Agora é só colar no app do seu banco e escolher o valor.'
-        : 'Não foi possível copiar a chave Pix automaticamente. Tente novamente.';
-    });
-
     $('copiar-email').addEventListener('click', async () => {
       const ok = await copiarTexto($('email-contato').textContent.trim());
       $('status-email').textContent = ok ? 'E-mail copiado.' : 'Não foi possível copiar; selecione e copie o e-mail acima.';
