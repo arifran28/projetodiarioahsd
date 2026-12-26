@@ -9,7 +9,7 @@ window.DIARIO_CONTEUDO = (function () {
 
   // Versão do código carregado neste navegador.
   // Ao publicar uma nova versão, atualizar junto com versao.json e VERSAO em sw.js.
-  const VERSAO_APP = '1.9.2';
+  const VERSAO_APP = '1.10.6';
 
   // Seleção única, obrigatória para guardar na aba Escrever
   const TIPOS = [
@@ -53,7 +53,7 @@ window.DIARIO_CONTEUDO = (function () {
 
   // Temas usados para escolher as leituras na Biblioteca
   const TEMAS_LEITURAS = [
-    'curiosidades', 'comportamento', 'sintomas', 'diagnóstico', 'definição'
+    'curiosidades', 'comportamento', 'sintomas', 'diagnóstico', 'definição', 'dicas'
   ];
 
   // Micro-leituras (2 a 4 minutos), agrupadas por tema na Biblioteca.
@@ -65,7 +65,7 @@ window.DIARIO_CONTEUDO = (function () {
       titulo: 'Assincronia',
       subtitulo: 'Pensar rápido e sentir intenso em ritmos diferentes',
       minutos: 3,
-      temas: ['definição', 'sintomas'],
+      temas: ['definição', 'sintomas', 'dicas'],
       paragrafos: [
         'A palavra assincronia descreve um descompasso entre ritmos internos: a velocidade do raciocínio, a maturação emocional, a resposta do corpo e o ritmo que o ambiente espera. O conceito tem origem na "dissincronia", descrita por Jean-Charles Terrassier a partir do desenvolvimento infantil, e foi adotado pelo Columbus Group (1991), que o colocou no centro de sua definição de superdotação. Hoje nomeia uma experiência comum em pessoas com altas habilidades/superdotação (AH/SD), sem transformá-la em defeito.',
         'Na prática, pode ser compreender uma ideia complexa em poucos minutos e levar dias para elaborar o que essa ideia mexeu por dentro. Ou formular uma resposta instantaneamente e travar diante da fala, porque a boca não acompanha o encadeamento. Ou ainda reagir com uma intensidade que surpreende quem está por perto, quando para a própria pessoa a reação parece proporcionada ao que foi percebido.',
@@ -83,7 +83,7 @@ window.DIARIO_CONTEUDO = (function () {
       titulo: 'Pensamento em rede vs. ruminação',
       subtitulo: 'Quando a mente conecta tudo — e quando ela se repete',
       minutos: 3,
-      temas: ['comportamento', 'curiosidades'],
+      temas: ['comportamento', 'curiosidades', 'dicas'],
       paragrafos: [
         'Pensar em rede é saltar de uma ideia a outra por associação, analogia ou contraste: um assunto puxa outro, que puxa um terceiro, e de repente existe um mapa que faz sentido completo para quem o construiu, embora pareça um salto para quem ouve. Há mobilidade, curiosidade e produção de novidade. "Pensamento em rede" é uma metáfora descritiva, não um termo técnico da psicologia.',
         'A ruminação, conceito bem estudado, tem outra forma: o pensamento volta ao mesmo ponto, de maneira repetitiva e passiva, sobre problemas, causas e consequências, sem acrescentar informação nem abrir caminho. Onde a rede pergunta "e se...?", a ruminação costuma insistir "e se eu tiver errado, e se isso significar...?". A pesquisa distingue ainda a reflexão, que é voluntária e voltada a resolver problemas, da ruminação em círculo (brooding), que se associa a pior saúde mental. A diferença não está na velocidade, mas no movimento: uma segue adiante; a outra gira em círculo.',
@@ -102,7 +102,7 @@ window.DIARIO_CONTEUDO = (function () {
       titulo: 'Superexcitabilidades',
       subtitulo: 'As cinco intensidades de Dabrowski',
       minutos: 4,
-      temas: ['definição', 'curiosidades', 'diagnóstico'],
+      temas: ['definição', 'curiosidades', 'diagnóstico', 'dicas'],
       paragrafos: [
         'O psiquiatra e psicólogo polonês Kazimierz Dabrowski descreveu cinco formas de reação ampliada a estímulos, que chamou de superexcitabilidades. Elas não são um diagnóstico, nem um requisito para existir AH/SD: são maneiras pelas quais o sistema nervoso pode responder ao mundo com mais amplitude. Podem aparecer isoladas ou combinadas. A teoria é influente, mas a pesquisa a respeito é mista e recebe críticas.',
         'Sensorial: a resposta dos sentidos é fina e demorada a filtrar — luz, ruído, cheiro, textura ou temperatura chegam com nitidez e podem cansar sem aviso. Intelectual: perguntas se encadeiam, a imprecisão incomoda, e certos temas prendem a atenção por horas. Emocional: os sentimentos têm profundidade e duração maiores; a empatia e a memória afetiva também.',
@@ -120,7 +120,7 @@ window.DIARIO_CONTEUDO = (function () {
       titulo: 'Masking e ressaca social',
       subtitulo: 'O custo silencioso de parecer simples',
       minutos: 3,
-      temas: ['comportamento', 'sintomas'],
+      temas: ['comportamento', 'sintomas', 'dicas'],
       paragrafos: [
         'Masking (camuflagem) é o ajuste — consciente ou automático — feito para parecer mais simples, mais previsível ou mais confortável para os outros. O termo vem sobretudo da pesquisa sobre autismo e neurodivergência. Pode significar diminuir a velocidade da fala, suavizar uma opinião, esconder um interesse intenso, ensaiar uma reação ou traduzir uma explicação em termos "normais".',
         'Em pequenas doses, esse ajuste é uma habilidade social como outra qualquer. O peso aparece quando ele deixa de ser pontual e passa a operar o tempo todo, inclusive em lugares onde seria seguro ser inteira. Estudos sobre camuflagem prolongada a associam a exaustão emocional, menor bem-estar e conflito de identidade. Aí a pessoa sai de uma conversa com a sensação de ter trabalhado, mesmo sem ter resolvido nada.',
@@ -137,7 +137,7 @@ window.DIARIO_CONTEUDO = (function () {
       titulo: 'Síndrome do impostor e subestimulação',
       subtitulo: 'Duas formas de se sentir fora de lugar',
       minutos: 3,
-      temas: ['sintomas', 'diagnóstico'],
+      temas: ['sintomas', 'diagnóstico', 'dicas'],
       paragrafos: [
         'O fenômeno do impostor (termo de Clance e Imes, 1978), popularmente chamado de "síndrome do impostor", não é um diagnóstico oficial. Em adultos com AH/SD, nem sempre vem de insegurança geral. Muitas vezes pode aparecer em quem cresceu sem ser devidamente desafiado, e por isso nunca teve a chance de calibrar a própria capacidade: tudo parecia fácil, então atribui-se o resultado à sorte, ao tempo livre ou a um erro de avaliação alheia. A dúvida persiste mesmo diante de evidências repetidas. Essa relação é uma hipótese compatível com relatos clínicos, mas não está estabelecida por pesquisa.',
         'A subestimulação (falta de desafio adequado) é outro desconforto frequente, e costuma ser mal lida como desinteresse, preguiça ou falta de persistência. Não é ausência de motivação: pode ser fome de complexidade. Quando o ritmo é lento, a tarefa é repetitiva ou a conversa não sai da superfície, a atenção se retrai ou se dispersa justamente porque há energia disponível sem onde ser usada.',

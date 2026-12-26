@@ -5,7 +5,7 @@
 
 // Ao publicar uma nova versão, atualizar VERSAO, versao.json e VERSAO_APP em content.js.
 // Trocar o nome do cache faz o novo service worker baixar todos os arquivos e apagar o antigo.
-const VERSAO = '1.9.2';
+const VERSAO = '1.10.6';
 const CACHE = 'diario-ahsd-' + VERSAO;
 
 const CAMINHO_VERSAO = new URL('./versao.json', self.location).pathname;

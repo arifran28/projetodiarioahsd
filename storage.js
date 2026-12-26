@@ -135,6 +135,30 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     return gravarBruto(restantes);
   }
 
+  // Atualiza texto e classificação de um registro já salvo, preservando
+  // id, data e pergunta-âncora. Retorna null se inválido ou não encontrado.
+  function atualizar(id, campos) {
+    const texto = typeof campos.text === 'string' ? campos.text.trim() : '';
+    const type = IDsValidos.has(campos.type) ? campos.type : '';
+    const sentimentos = filtrarValidos(campos.sentimentos, SentimentosValidos);
+    const mentes = filtrarValidos(campos.mentes, MentesValidas);
+    if (!texto || !type || !sentimentos.length || !mentes.length) return null;
+
+    const lista = lerBruto().map(normalizar).filter(Boolean);
+    const indice = lista.findIndex(item => item.id === id);
+    if (indice < 0) return null;
+
+    const atualizado = {
+      ...lista[indice],
+      text: campos.text,
+      type,
+      sentimentos,
+      mentes
+    };
+    lista[indice] = atualizado;
+    return gravarBruto(lista) ? atualizado : null;
+  }
+
   // Conta ocorrências de um campo simples ("type") ou de cada item de um campo lista
   function contar(campo, lista = false) {
     const contagem = new Map();
@@ -313,6 +337,21 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     return saida;
   }
 
+  // A formatação é preservada no .md; no PDF, os símbolos são removidos
+  // para que o texto seja impresso de forma limpa e legível.
+  function textoSemFormatacao(texto) {
+    return String(texto || '')
+      .split(/\r?\n/)
+      .map(linha => linha
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/^\s*[-•]\s+/, '')
+        .replace(/^>\s?/, '')
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/__([^_]+)__/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1'))
+      .join('\n');
+  }
+
   function construirPdf(registros) {
     const paginas = [[]];
     let y = ALTURA_PAGINA - MARGEM;
@@ -362,7 +401,7 @@ window.DIARIO_ARMAZENAMENTO = (function () {
       const cabecalho = `${formatarData(r.createdAt)} · ${formatarHora(r.createdAt)}`;
       escrever(`${cabecalho}${tipo ? ' — ' + tipo : ''}`, { fonte: 'F2', tamanho: 12, cor: azul });
       if (r.anchorQuestion) escrever('> ' + r.anchorQuestion, { tamanho: 10, cor: suave });
-      escrever(r.text, { tamanho: 11 });
+      escrever(textoSemFormatacao(r.text), { tamanho: 11 });
       if (r.sentimentos.length) {
         escrever(`Como estou me sentindo: ${r.sentimentos.join(', ')}`, { tamanho: 9.5, cor: suave });
       }
@@ -419,7 +458,7 @@ window.DIARIO_ARMAZENAMENTO = (function () {
   }
 
   return {
-    listar, guardar, apagar, contar,
+    listar, guardar, apagar, atualizar, contar,
     lerTema, salvarTema,
     formatarData, formatarDataCurta, formatarHora, rotuloTipo,
     exportarMd, exportarPdf, construirPdf

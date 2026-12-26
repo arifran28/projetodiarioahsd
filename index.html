@@ -176,13 +176,18 @@
         <h2 class="titulo-secao titulo-secao--pequeno">Meu Diário</h2>
         <p class="introducao">Sem título, sem limite, sem obrigação.</p>
 
+        <p class="dica-formatacao">Para formatar, use **negrito**, *itálico* ou - lista.</p>
+
         <label class="oculto" for="texto-livre">Escrita livre</label>
-        <textarea
-          id="texto-livre"
-          class="folha__texto"
-          rows="12"
-          spellcheck="true"
-        ></textarea>
+        <div class="editor-formatado editor-formatado--folha">
+          <div class="editor-previa" id="previa-escrita" aria-hidden="true"></div>
+          <textarea
+            id="texto-livre"
+            class="folha__texto editor-texto"
+            rows="12"
+            spellcheck="true"
+          ></textarea>
+        </div>
       </div>
 
       <!-- Pergunta-âncora opcional, acima de "Organize seu diário" -->
@@ -265,10 +270,10 @@
           </div>
         </section>
 
-        <!-- Lista de registros antigos, filtrável por mente ou sentimento -->
-        <section class="bloco" aria-labelledby="titulo-conexoes">
+        <!-- Registros salvos, filtráveis por mente ou sentimento -->
+        <section class="bloco" aria-labelledby="titulo-salvos">
           <div class="bloco__cabecalho">
-            <h3 class="subtitulo" id="titulo-conexoes">Conexões / Registros antigos</h3>
+            <h3 class="subtitulo" id="titulo-salvos">Registros Salvos</h3>
             <button class="link-discreto" id="limpar-filtros" type="button" hidden>Limpar filtros</button>
           </div>
 

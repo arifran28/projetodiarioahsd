@@ -1,8 +1,9 @@
 /* ==========================================================================
    app.js — interface e interações do Diário AHSD
    Quatro abas (Escrever, Espelho, Biblioteca, Sobre). Sem pop-ups, sem
-   notificações, sem tarefas, metas, prazos ou sequências. Todo o texto do
-   usuário é inserido via textContent — nunca interpretado como HTML.
+   notificações, sem tarefas, metas, prazos ou sequências. O texto do usuário
+   nunca é interpretado como HTML: a formatação digitada é convertida em nós
+   DOM seguros (strong/em/u e blocos) ou inserida como nós de texto.
    ========================================================================== */
 
 (function () {
@@ -28,7 +29,8 @@
     filtroSentimento: '',
     temaLeitura: '',
     limiteVisiveis: 8,
-    apagarPendente: null
+    apagarPendente: null,
+    edicao: null
   };
 
   // ---------- Utilitários de DOM ----------
@@ -39,9 +41,9 @@
     return no;
   }
 
-  // Converte **negrito** e *itálico* em nós DOM, sem usar innerHTML
+  // Converte **negrito**, *itálico* e __sublinhado__ em nós DOM, sem innerHTML
   function textoFormatado(destino, texto) {
-    const padrao = /(\*\*[^*]+\*\*|\*[^*]+\*)/g;
+    const padrao = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g;
     let posicao = 0;
     let correspondencia;
     while ((correspondencia = padrao.exec(texto)) !== null) {
@@ -49,15 +51,132 @@
         destino.appendChild(document.createTextNode(texto.slice(posicao, correspondencia.index)));
       }
       const trecho = correspondencia[0];
-      const forte = trecho.startsWith('**');
-      const no = document.createElement(forte ? 'strong' : 'em');
-      no.textContent = trecho.slice(forte ? 2 : 1, trecho.length - (forte ? 2 : 1));
+      let no;
+      let interno;
+      if (trecho.startsWith('**')) {
+        no = document.createElement('strong');
+        interno = trecho.slice(2, -2);
+      } else if (trecho.startsWith('__')) {
+        no = document.createElement('u');
+        interno = trecho.slice(2, -2);
+      } else {
+        no = document.createElement('em');
+        interno = trecho.slice(1, -1);
+      }
+      textoFormatado(no, interno);
       destino.appendChild(no);
       posicao = padrao.lastIndex;
     }
     if (posicao < texto.length) {
       destino.appendChild(document.createTextNode(texto.slice(posicao)));
     }
+  }
+
+  // Renderiza um registro salvo respeitando títulos, citações e listas
+  // digitados com os símbolos de formatação. Tudo é criado com nós DOM seguros.
+  function anexarTextoFormatado(destino, texto) {
+    const linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
+    const ehTitulo = linha => /^#{1,6}\s+/.test(linha.trim());
+    const ehCitacao = linha => /^\s*>/.test(linha);
+    const ehItemLista = linha => /^\s*[-•]\s+/.test(linha);
+    const ehEspecial = linha => ehTitulo(linha) || ehCitacao(linha) || ehItemLista(linha);
+
+    function bloco(tag, classe, trechos) {
+      const no = el(tag, classe);
+      trechos.forEach((trecho, indice) => {
+        if (indice > 0) no.appendChild(document.createElement('br'));
+        textoFormatado(no, trecho);
+      });
+      destino.appendChild(no);
+      return no;
+    }
+
+    let indice = 0;
+    while (indice < linhas.length) {
+      const linha = linhas[indice];
+      if (!linha.trim()) { indice++; continue; }
+
+      if (ehTitulo(linha)) {
+        bloco('h3', 'registro__titulo-formatado', [linha.trim().replace(/^#{1,6}\s+/, '')]);
+        indice++;
+        continue;
+      }
+
+      if (ehCitacao(linha)) {
+        const trechos = [];
+        while (indice < linhas.length && ehCitacao(linhas[indice])) {
+          trechos.push(linhas[indice].replace(/^\s*>\s?/, ''));
+          indice++;
+        }
+        bloco('blockquote', 'registro__citacao', trechos);
+        continue;
+      }
+
+      if (ehItemLista(linha)) {
+        const lista = el('ul', 'registro__lista');
+        while (indice < linhas.length && ehItemLista(linhas[indice])) {
+          const item = el('li');
+          textoFormatado(item, linhas[indice].replace(/^\s*[-•]\s+/, ''));
+          lista.appendChild(item);
+          indice++;
+        }
+        destino.appendChild(lista);
+        continue;
+      }
+
+      const trechos = [];
+      while (indice < linhas.length && linhas[indice].trim() && !ehEspecial(linhas[indice])) {
+        trechos.push(linhas[indice]);
+        indice++;
+      }
+      bloco('p', '', trechos);
+    }
+  }
+
+  // Editor em tempo real: a prévia formatada fica sob o textarea (cujo texto
+  // é transparente), preservando linha a linha o que está sendo digitado.
+  function anexarTextoEditor(destino, texto) {
+    const linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
+    linhas.forEach((linha, indice) => {
+      if (indice > 0) destino.appendChild(document.createElement('br'));
+      if (!linha.trim()) return;
+      const titulo = linha.trim().match(/^#{1,6}\s+(.*)$/);
+      const citacao = linha.match(/^\s*>\s?(.*)$/);
+      const item = linha.match(/^\s*[-•]\s+(.*)$/);
+      let no;
+      if (titulo) {
+        no = el('span', 'editor-titulo');
+        textoFormatado(no, titulo[1]);
+      } else if (item) {
+        no = el('span', 'editor-item');
+        no.appendChild(document.createTextNode('• '));
+        textoFormatado(no, item[1]);
+      } else if (citacao && /^\s*>/.test(linha)) {
+        no = el('span', 'editor-citacao');
+        textoFormatado(no, citacao[1]);
+      } else {
+        no = el('span', '');
+        textoFormatado(no, linha);
+      }
+      destino.appendChild(no);
+    });
+  }
+
+  function inicializarEditorFormatado(wrap) {
+    if (!wrap) return null;
+    const previa = wrap.querySelector('.editor-previa');
+    const area = wrap.querySelector('textarea');
+    if (!previa || !area) return null;
+    previa.setAttribute('aria-hidden', 'true');
+    function renderizar() {
+      previa.replaceChildren();
+      anexarTextoEditor(previa, area.value);
+      previa.scrollTop = area.scrollTop;
+    }
+    area.addEventListener('input', renderizar);
+    area.addEventListener('scroll', () => { previa.scrollTop = area.scrollTop; });
+    renderizar();
+    return renderizar;
   }
 
   function criarChip(rotulo, pressionado, aoClicar, classeExtra) {
@@ -95,8 +214,9 @@
   function ativarAba(nome) {
     // Sai da confirmação de exclusão ao mudar de aba, para não deixar um
     // "Confirmar apagar" pendente quando a pessoa voltar ao Espelho.
-    if (estado.apagarPendente) {
+    if (estado.apagarPendente || estado.edicao) {
       estado.apagarPendente = null;
+      estado.edicao = null;
       renderizarRegistros();
     }
     estado.aba = nome;
@@ -212,8 +332,9 @@
       return;
     }
 
-    // Limpa a folha sem perguntas nem confirmações
+    // Limpa a folha sem perguntas nem confirmações (e atualiza a prévia)
     $('texto-livre').value = '';
+    $('texto-livre').dispatchEvent(new Event('input', { bubbles: true }));
     estado.tipo = '';
     estado.sentimentos.clear();
     estado.mentes.clear();
@@ -235,6 +356,7 @@
     renderizarSelecoesEscrever();
     atualizarBotaoGuardar();
 
+    inicializarEditorFormatado(document.querySelector('.editor-formatado--folha'));
     $('texto-livre').addEventListener('input', atualizarBotaoGuardar);
     $('me-de-pergunta').addEventListener('click', sortearAnca);
     $('anca-outra').addEventListener('click', sortearAnca);
@@ -306,10 +428,28 @@
     renderizarRecorrencias(armazenamento.contar('sentimentos', true), $('recorrencia-sentimentos'), 'filtroSentimento');
   }
 
+  function iniciarEdicaoRegistro(registro) {
+    estado.apagarPendente = null;
+    estado.edicao = {
+      id: registro.id,
+      texto: registro.text,
+      tipo: registro.type,
+      sentimentos: new Set(registro.sentimentos),
+      mentes: new Set(registro.mentes)
+    };
+    renderizarRegistros();
+    const campo = Array.from(document.querySelectorAll('[data-editar-texto]'))
+      .find(no => no.dataset.editarTexto === registro.id);
+    if (campo) {
+      campo.focus();
+      campo.setSelectionRange(campo.value.length, campo.value.length);
+    }
+  }
+
   function criarCartaoRegistro(registro) {
     const cartao = el('article', 'registro');
     const meta = el('div', 'registro__meta');
-    meta.appendChild(el('span', '',
+    meta.appendChild(el('span', 'registro__data',
       armazenamento.formatarData(registro.createdAt) + ' · ' + armazenamento.formatarHora(registro.createdAt)));
     const tipo = armazenamento.rotuloTipo(registro.type);
     if (tipo) meta.appendChild(el('span', 'registro__tipo', tipo));
@@ -318,7 +458,105 @@
     if (registro.anchorQuestion) {
       cartao.appendChild(el('blockquote', 'registro__anca', registro.anchorQuestion));
     }
-    cartao.appendChild(el('p', 'registro__texto', registro.text));
+
+    const editando = Boolean(estado.edicao && estado.edicao.id === registro.id);
+    if (editando) {
+      const edicao = el('div', 'registro__edicao');
+      const campo = el('textarea', 'registro__editar-texto editor-texto');
+      campo.value = estado.edicao.texto;
+      campo.rows = 7;
+      campo.spellcheck = true;
+      campo.dataset.editarTexto = registro.id;
+      campo.setAttribute('aria-label', 'Editar texto do registro');
+      campo.addEventListener('input', () => { estado.edicao.texto = campo.value; });
+      const wrapEditor = el('div', 'editor-formatado editor-formatado--edicao');
+      wrapEditor.appendChild(el('div', 'editor-previa'));
+      wrapEditor.appendChild(campo);
+      edicao.appendChild(el('p', 'dica-formatacao', 'Para formatar, use **negrito**, *itálico* ou - lista.'));
+      edicao.appendChild(wrapEditor);
+      inicializarEditorFormatado(wrapEditor);
+
+      function criarGrupoEdicao(rotulo, opcoes, estaSelecionado, aoAlternar) {
+        const grupo = el('div', 'registro__grupo-edicao');
+        grupo.appendChild(el('p', 'grupo__rotulo', rotulo));
+        const linha = el('div', 'chip-linha');
+        const botoes = [];
+        for (const opcao of opcoes) {
+          const botao = criarChip(opcao.rotulo, estaSelecionado(opcao), () => {
+            aoAlternar(opcao);
+            for (const item of botoes) {
+              item.botao.setAttribute('aria-pressed', String(estaSelecionado(item.opcao)));
+            }
+          });
+          botoes.push({ botao, opcao });
+          linha.appendChild(botao);
+        }
+        grupo.appendChild(linha);
+        return grupo;
+      }
+
+      edicao.appendChild(criarGrupoEdicao(
+        'Tipo de registro',
+        TIPOS.map(t => ({ valor: t.id, rotulo: t.rotulo })),
+        opcao => estado.edicao.tipo === opcao.valor,
+        opcao => { estado.edicao.tipo = estado.edicao.tipo === opcao.valor ? '' : opcao.valor; }
+      ));
+      edicao.appendChild(criarGrupoEdicao(
+        'Como estou me sentindo',
+        SENTIMENTOS.map(valor => ({ valor, rotulo: valor })),
+        opcao => estado.edicao.sentimentos.has(opcao.valor),
+        opcao => {
+          if (estado.edicao.sentimentos.has(opcao.valor)) estado.edicao.sentimentos.delete(opcao.valor);
+          else estado.edicao.sentimentos.add(opcao.valor);
+        }
+      ));
+      edicao.appendChild(criarGrupoEdicao(
+        'Estou com a mente',
+        MENTES.map(valor => ({ valor, rotulo: valor })),
+        opcao => estado.edicao.mentes.has(opcao.valor),
+        opcao => {
+          if (estado.edicao.mentes.has(opcao.valor)) estado.edicao.mentes.delete(opcao.valor);
+          else estado.edicao.mentes.add(opcao.valor);
+        }
+      ));
+
+      const status = el('p', 'registro__status');
+      status.setAttribute('role', 'status');
+      const acoes = el('div', 'registro__edicao-acoes');
+      const salvar = el('button', 'botao-principal', 'Salvar alterações');
+      salvar.type = 'button';
+      salvar.addEventListener('click', () => {
+        const atualizado = armazenamento.atualizar(registro.id, {
+          text: campo.value,
+          type: estado.edicao.tipo,
+          sentimentos: Array.from(estado.edicao.sentimentos),
+          mentes: Array.from(estado.edicao.mentes)
+        });
+        if (!atualizado) {
+          status.textContent = 'Não foi possível salvar. Mantenha texto, tipo, sentimento e mente preenchidos.';
+          return;
+        }
+        estado.edicao = null;
+        estado.apagarPendente = null;
+        renderizarEspelho();
+      });
+      const cancelarEdicao = el('button', 'botao-discreto', 'Cancelar edição');
+      cancelarEdicao.type = 'button';
+      cancelarEdicao.addEventListener('click', () => {
+        estado.edicao = null;
+        renderizarRegistros();
+      });
+      acoes.appendChild(salvar);
+      acoes.appendChild(cancelarEdicao);
+      edicao.appendChild(acoes);
+      edicao.appendChild(status);
+      cartao.appendChild(edicao);
+      return cartao;
+    }
+
+    const corpo = el('div', 'registro__texto registro__texto-formatado');
+    anexarTextoFormatado(corpo, registro.text);
+    cartao.appendChild(corpo);
 
     if (registro.mentes.length || registro.sentimentos.length) {
       const etiquetas = el('div', 'registro__etiquetas');
@@ -329,16 +567,28 @@
       cartao.appendChild(etiquetas);
     }
 
-    // Exclusão em duas etapas inline, sem janela de confirmação
+    // Edição e exclusão inline em cada registro salvo; apagar pede confirmação
     const rodape = el('div', 'registro__rodape');
+    const acoes = el('div', 'registro__acoes');
     const pendente = estado.apagarPendente === registro.id;
-    const botao = el('button', 'link-discreto registro__apagar',
+
+    if (pendente) {
+      rodape.appendChild(el('span', 'registro__confirmacao', 'Apagar este registro?'));
+    } else {
+      const editar = el('button', 'link-discreto registro__acao registro__editar', 'Editar');
+      editar.type = 'button';
+      editar.addEventListener('click', () => iniciarEdicaoRegistro(registro));
+      acoes.appendChild(editar);
+    }
+
+    const apagar = el('button', 'link-discreto registro__acao registro__apagar',
       pendente ? 'Confirmar apagar' : 'Apagar');
-    botao.type = 'button';
-    botao.addEventListener('click', () => {
+    apagar.type = 'button';
+    apagar.addEventListener('click', () => {
       if (estado.apagarPendente === registro.id) {
         if (armazenamento.apagar(registro.id)) {
           estado.apagarPendente = null;
+          estado.edicao = null;
           renderizarEspelho();
         }
       } else {
@@ -346,16 +596,18 @@
         renderizarRegistros();
       }
     });
-    rodape.appendChild(botao);
+    acoes.appendChild(apagar);
+
     if (pendente) {
-      const cancelar = el('button', 'link-discreto registro__apagar', 'Cancelar');
+      const cancelar = el('button', 'link-discreto registro__acao registro__apagar', 'Cancelar');
       cancelar.type = 'button';
       cancelar.addEventListener('click', () => {
         estado.apagarPendente = null;
         renderizarRegistros();
       });
-      rodape.appendChild(cancelar);
+      acoes.appendChild(cancelar);
     }
+    rodape.appendChild(acoes);
     cartao.appendChild(rodape);
     return cartao;
   }
@@ -433,11 +685,10 @@
   }
 
   // ---------- C. Biblioteca ----------
-  function criarCartaoLeitura(leitura, numero) {
+  function criarCartaoLeitura(leitura) {
     const detalhes = el('details', 'leitura');
     const resumo = el('summary');
     const esquerda = el('div');
-    esquerda.appendChild(el('span', 'leitura__numero', 'LEITURA ' + String(numero).padStart(2, '0')));
     esquerda.appendChild(el('span', 'leitura__titulo', leitura.titulo));
     esquerda.appendChild(el('span', 'leitura__resumo', leitura.subtitulo));
     resumo.appendChild(esquerda);
@@ -498,11 +749,11 @@
     const lista = $('lista-leituras');
     lista.replaceChildren();
 
-    LEITURAS.forEach((leitura, indice) => {
+    for (const leitura of LEITURAS) {
       if (!estado.temaLeitura || leitura.temas.includes(estado.temaLeitura)) {
-        lista.appendChild(criarCartaoLeitura(leitura, indice + 1));
+        lista.appendChild(criarCartaoLeitura(leitura));
       }
-    });
+    }
   }
 
   function inicializarBiblioteca() {
