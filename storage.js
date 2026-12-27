@@ -337,19 +337,84 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     return saida;
   }
 
-  // A formatação é preservada no .md; no PDF, os símbolos são removidos
-  // para que o texto seja impresso de forma limpa e legível.
-  function textoSemFormatacao(texto) {
-    return String(texto || '')
-      .split(/\r?\n/)
-      .map(linha => linha
-        .replace(/^#{1,6}\s+/, '')
-        .replace(/^\s*[-•]\s+/, '')
-        .replace(/^>\s?/, '')
-        .replace(/\*\*([^*]+)\*\*/g, '$1')
-        .replace(/__([^_]+)__/g, '$1')
-        .replace(/\*([^*]+)\*/g, '$1'))
-      .join('\n');
+  // Converte **negrito**, *itálico* e __sublinhado__ em trechos com fonte própria.
+  // F1 normal, F2 negrito, F3 itálico, F4 negrito e itálico.
+  function segmentosInline(texto, negrito = false, italico = false) {
+    const partes = [];
+    const padrao = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g;
+    let posicao = 0;
+    let correspondencia;
+    while ((correspondencia = padrao.exec(texto)) !== null) {
+      if (correspondencia.index > posicao) {
+        partes.push({ texto: texto.slice(posicao, correspondencia.index), negrito, italico });
+      }
+      const trecho = correspondencia[0];
+      if (trecho.startsWith('**')) partes.push(...segmentosInline(trecho.slice(2, -2), true, italico));
+      else if (trecho.startsWith('__')) partes.push(...segmentosInline(trecho.slice(2, -2), negrito, italico));
+      else partes.push(...segmentosInline(trecho.slice(1, -1), negrito, true));
+      posicao = padrao.lastIndex;
+    }
+    if (posicao < texto.length) partes.push({ texto: texto.slice(posicao), negrito, italico });
+    return partes;
+  }
+
+  function fonteDe(segmento) {
+    if (segmento.negrito) return segmento.italico ? 'F4' : 'F2';
+    return segmento.italico ? 'F3' : 'F1';
+  }
+
+  function larguraPedaco(texto, tamanho, fonte) {
+    const ajuste = fonte === 'F2' || fonte === 'F4' ? 1.07 : 1;
+    return larguraTexto(texto, tamanho) * ajuste;
+  }
+
+  // Quebra os trechos em linhas, mantendo a fonte de cada palavra
+  function quebrarFormatado(segmentos, tamanho, limite) {
+    const espaco = larguraCaractere(' ', tamanho);
+    const linhas = [];
+    let atual = [];
+    let larguraAtual = 0;
+    let espacoPendente = false;
+
+    function mesclar(pedacos) {
+      const juntos = [];
+      for (const p of pedacos) {
+        const anterior = juntos[juntos.length - 1];
+        if (anterior && anterior.fonte === p.fonte) anterior.texto += p.texto;
+        else juntos.push({ ...p });
+      }
+      return juntos;
+    }
+    function fechar() {
+      if (atual.length) linhas.push(mesclar(atual));
+      atual = [];
+      larguraAtual = 0;
+    }
+
+    for (const segmento of segmentos) {
+      const fonte = fonteDe(segmento);
+      for (const token of segmento.texto.split(/(\s+)/)) {
+        if (!token) continue;
+        if (/^\s+$/.test(token)) { espacoPendente = true; continue; }
+        const partes = larguraPedaco(token, tamanho, fonte) > limite
+          ? dividirPalavraLonga(token, tamanho, limite)
+          : [token];
+        partes.forEach((parte, indice) => {
+          const largura = larguraPedaco(parte, tamanho, fonte);
+          const usarEspaco = indice === 0 && espacoPendente && atual.length > 0;
+          if (atual.length && larguraAtual + (usarEspaco ? espaco : 0) + largura > limite) fechar();
+          if (usarEspaco && atual.length) {
+            atual.push({ texto: ' ', fonte });
+            larguraAtual += espaco;
+          }
+          atual.push({ texto: parte, fonte });
+          larguraAtual += largura;
+        });
+        espacoPendente = false;
+      }
+    }
+    fechar();
+    return linhas;
   }
 
   function construirPdf(registros) {
@@ -377,6 +442,54 @@ window.DIARIO_ARMAZENAMENTO = (function () {
       }
     }
 
+    function escreverLinhaFormatada(pedacos, tamanho, cor, recuo, marcador) {
+      if (y - ENTRELINHA < MARGEM) novaPagina();
+      y -= ENTRELINHA;
+      const comandos = paginas[paginas.length - 1];
+      if (marcador) {
+        comandos.push(`${cor} rg BT /F1 ${tamanho} Tf 1 0 0 1 ${MARGEM} ${y.toFixed(2)} Tm (${codificarTextoPdf(marcador)}) Tj ET`);
+      }
+      let x = MARGEM + recuo;
+      for (const pedaco of pedacos) {
+        comandos.push(
+          `${cor} rg BT /${pedaco.fonte} ${tamanho} Tf 1 0 0 1 ${x.toFixed(2)} ${y.toFixed(2)} Tm ` +
+          `(${codificarTextoPdf(pedaco.texto)}) Tj ET`
+        );
+        x += larguraPedaco(pedaco.texto, tamanho, pedaco.fonte);
+      }
+    }
+
+    // Corpo do registro com a mesma formatação do diário: títulos, citações, listas, negrito e itálico
+    function escreverCorpo(texto) {
+      const cinza = '0.30 0.42 0.53';
+      for (const linha of String(texto || '').replace(/\r\n?/g, '\n').split('\n')) {
+        const titulo = linha.match(/^#{1,6}\s+(.*)$/);
+        const citacao = linha.match(/^\s*>\s?(.*)$/);
+        const item = linha.match(/^\s*[-•]\s+(.*)$/);
+        let conteudo = linha;
+        let negrito = false;
+        let italico = false;
+        let tamanho = 11;
+        let cor = '0 0 0';
+        let recuo = 0;
+        let marcador = null;
+        if (titulo) { conteudo = titulo[1]; negrito = true; tamanho = 12; }
+        else if (citacao) { conteudo = citacao[1]; italico = true; cor = cinza; }
+        else if (item) { conteudo = item[1]; recuo = 14; marcador = '\u2022'; }
+
+        if (!conteudo.trim()) {
+          if (y - ENTRELINHA < MARGEM) novaPagina();
+          y -= ENTRELINHA;
+          continue;
+        }
+        const segmentos = segmentosInline(conteudo, negrito, italico);
+        const linhas = quebrarFormatado(segmentos, tamanho, LARGURA_TEXTO - recuo - 6);
+        linhas.forEach((pedacos, indice) => {
+          escreverLinhaFormatada(pedacos, tamanho, cor, recuo, indice === 0 ? marcador : null);
+        });
+      }
+    }
+
     function separador() {
       if (y - 24 < MARGEM) novaPagina();
       y -= 12;
@@ -401,7 +514,7 @@ window.DIARIO_ARMAZENAMENTO = (function () {
       const cabecalho = `${formatarData(r.createdAt)} · ${formatarHora(r.createdAt)}`;
       escrever(`${cabecalho}${tipo ? ' — ' + tipo : ''}`, { fonte: 'F2', tamanho: 12, cor: azul });
       if (r.anchorQuestion) escrever('> ' + r.anchorQuestion, { tamanho: 10, cor: suave });
-      escrever(textoSemFormatacao(r.text), { tamanho: 11 });
+      escreverCorpo(r.text);
       if (r.sentimentos.length) {
         escrever(`Como estou me sentindo: ${r.sentimentos.join(', ')}`, { tamanho: 9.5, cor: suave });
       }
@@ -416,6 +529,8 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     const adicionar = conteudo => { objetos.push(conteudo); return objetos.length; };
     const idNormal = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
     const idNegrito = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+    const idItalico = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+    const idNegritoItalico = adicionar('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>');
 
     const idsPaginas = [];
     for (const comandos of paginas) {
@@ -423,7 +538,8 @@ window.DIARIO_ARMAZENAMENTO = (function () {
       const idConteudo = adicionar(`<< /Length ${stream.length} >>\nstream\n${stream}endstream`);
       idsPaginas.push(adicionar(
         `<< /Type /Page /Parent 0 0 R /MediaBox [0 0 ${LARGURA_PAGINA.toFixed(2)} ${ALTURA_PAGINA.toFixed(2)}] ` +
-        `/Resources << /Font << /F1 ${idNormal} 0 R /F2 ${idNegrito} 0 R >> >> /Contents ${idConteudo} 0 R >>`
+        `/Resources << /Font << /F1 ${idNormal} 0 R /F2 ${idNegrito} 0 R /F3 ${idItalico} 0 R /F4 ${idNegritoItalico} 0 R >> >> ` +
+        `/Contents ${idConteudo} 0 R >>`
       ));
     }
     const idArvore = adicionar(
