@@ -380,6 +380,107 @@ body {
   letter-spacing: 0.03em;
   color: var(--tinta-tenue);
 }
+.seletor-data {
+  position: relative;
+  max-width: 300px;
+  margin: 0 0 16px;
+}
+.seletor-data__caixa {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 8px;
+  background: var(--superficie);
+  color: var(--titulo);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.seletor-data__caixa::after {
+  content: '▾';
+  margin-left: 8px;
+  color: var(--tinta-tenue);
+}
+.seletor-data__caixa[aria-expanded="true"] { border-color: var(--azul-vivo); }
+.seletor-data__painel {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--borda-forte);
+  border-radius: 12px;
+  background: var(--superficie);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+}
+.seletor-data__painel[hidden] { display: none; }
+.seletor-data__botao { min-height: 44px; font-size: 0.92rem; }
+.seletor-data__acoes {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+.seletor-data__acoes .seletor-data__botao { flex: 1 1 0; min-width: 0; }
+
+.roleta {
+  position: relative;
+  display: grid;
+  grid-template-columns: 0.8fr 1.6fr 1fr;
+  gap: 6px;
+  height: 132px;
+}
+.roleta::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 44px;
+  height: 44px;
+  border-top: 1px solid var(--borda-forte);
+  border-bottom: 1px solid var(--borda-forte);
+  border-radius: 8px;
+  background: var(--selecao-fundo);
+  pointer-events: none;
+}
+.roleta__coluna {
+  position: relative;
+  z-index: 1;
+  height: 132px;
+  padding: 44px 0;
+  overflow-y: auto;
+  scroll-snap-type: y mandatory;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  border-radius: 8px;
+  outline: none;
+}
+.roleta__coluna::-webkit-scrollbar { display: none; }
+.roleta__coluna:focus-visible { box-shadow: 0 0 0 2px var(--azul-vivo); }
+.roleta__item {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  scroll-snap-align: center;
+  color: var(--tinta-tenue);
+  font-size: 1rem;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+.roleta__item[aria-selected="true"] {
+  color: var(--titulo);
+  font-weight: 600;
+}
 
 .anca {
   margin: 20px 0 4px;
@@ -1166,7 +1267,7 @@ body {
   .cena__texto,
   .boas-vindas .boas-vindas__pular,
   .boas-vindas .boas-vindas__dica,
-  .folha__data,
+  .seletor-data__botao,
   .folha__texto,
   .editor-formatado .editor-previa,
   .anca__texto,

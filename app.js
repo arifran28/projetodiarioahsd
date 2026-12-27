@@ -324,7 +324,8 @@
       type: estado.tipo,
       sentimentos: Array.from(estado.sentimentos),
       mentes: Array.from(estado.mentes),
-      anchorQuestion: estado.anca
+      anchorQuestion: estado.anca,
+      createdAt: dataDoRegistro()
     });
 
     if (!criado) {
@@ -335,6 +336,7 @@
     // Limpa a folha sem perguntas nem confirmações (e atualiza a prévia)
     $('texto-livre').value = '';
     $('texto-livre').dispatchEvent(new Event('input', { bubbles: true }));
+    seletorEscrever.definir(dataLocalParaCampo(new Date()));
     estado.tipo = '';
     estado.sentimentos.clear();
     estado.mentes.clear();
@@ -347,11 +349,220 @@
     renderizarEspelho();
   }
 
+  // Data no formato AAAA-MM-DD, no fuso local (usada pelo campo de data)
+  function dataLocalParaCampo(data) {
+    const mes = String(data.getMonth() + 1).padStart(2, '0');
+    const dia = String(data.getDate()).padStart(2, '0');
+    return `${data.getFullYear()}-${mes}-${dia}`;
+  }
+
+  // Mantém a hora do registro original quando só a data muda
+  function dataComHoraDoRegistro(valor, isoOriginal) {
+    const original = new Date(isoOriginal);
+    if (!valor || valor === dataLocalParaCampo(original)) return isoOriginal;
+    const [ano, mes, dia] = valor.split('-').map(Number);
+    return new Date(ano, mes - 1, dia, original.getHours(), original.getMinutes(), original.getSeconds()).toISOString();
+  }
+
+  // Soma dias ou meses a uma data AAAA-MM-DD (o mês mantém o dia quando possível)
+  function partesDaData(valor) {
+    const [ano, mes, dia] = valor.split('-').map(Number);
+    return { ano, mes, dia };
+  }
+
+  const ALTURA_ITEM_ROLETA = 44;
+  const ANO_MINIMO_ROLETA = 1900;
+  const ANO_MAXIMO_ROLETA = 2100;
+  const MESES_ROLETA = [
+    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
+    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+  ];
+
+  // Uma coluna da roleta: rola até um item, que fica centralizado e selecionado
+  function criarColunaRoleta(rotulo, aoEscolher) {
+    const coluna = el('div', 'roleta__coluna');
+    coluna.setAttribute('role', 'listbox');
+    coluna.setAttribute('aria-label', rotulo);
+    coluna.tabIndex = 0;
+    let quantidade = 0;
+    let indice = 0;
+
+    function marcar() {
+      Array.from(coluna.children).forEach((item, i) => {
+        item.setAttribute('aria-selected', String(i === indice));
+      });
+    }
+
+    function posicionar(novoIndice) {
+      indice = Math.max(0, Math.min(quantidade - 1, novoIndice));
+      coluna.scrollTop = indice * ALTURA_ITEM_ROLETA;
+      // Repete depois de anexar ao documento, quando a rolagem já pode ser aplicada
+      requestAnimationFrame(() => { coluna.scrollTop = indice * ALTURA_ITEM_ROLETA; });
+      marcar();
+    }
+
+    function escolher(novoIndice, suave) {
+      const alvo = Math.max(0, Math.min(quantidade - 1, novoIndice));
+      if (alvo === indice && suave) return;
+      posicionar(alvo);
+      if (aoEscolher) aoEscolher(indice);
+    }
+
+    function renderizar(rotulos, indiceInicial) {
+      quantidade = rotulos.length;
+      coluna.replaceChildren();
+      rotulos.forEach((rotuloItem, i) => {
+        const item = el('div', 'roleta__item', rotuloItem);
+        item.setAttribute('role', 'option');
+        item.addEventListener('click', () => escolher(i, false));
+        coluna.appendChild(item);
+      });
+      posicionar(indiceInicial);
+    }
+
+    coluna.addEventListener('scroll', () => {
+      const novo = Math.max(0, Math.min(quantidade - 1, Math.round(coluna.scrollTop / ALTURA_ITEM_ROLETA)));
+      if (novo !== indice && quantidade) {
+        indice = novo;
+        marcar();
+        if (aoEscolher) aoEscolher(indice);
+      }
+    });
+    coluna.addEventListener('keydown', evento => {
+      if (evento.key === 'ArrowDown') { evento.preventDefault(); escolher(indice + 1, false); }
+      else if (evento.key === 'ArrowUp') { evento.preventDefault(); escolher(indice - 1, false); }
+    });
+
+    return {
+      elemento: coluna,
+      renderizar,
+      posicionar,
+      quantidade: () => quantidade
+    };
+  }
+
+  function formatarDataCurta(valor) {
+    const { ano, mes, dia } = partesDaData(valor);
+    return `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
+  }
+
+  // Caixa com a data; ao clicar, abre a roleta compacta (dia, mês e ano)
+  function criarSeletorData(valorInicial, aoMudar) {
+    const partes = partesDaData(valorInicial);
+    let ano = partes.ano;
+    let mes = partes.mes;
+    let dia = partes.dia;
+    const area = el('div', 'seletor-data');
+    const caixa = el('button', 'seletor-data__caixa');
+    caixa.type = 'button';
+    caixa.setAttribute('aria-expanded', 'false');
+    const painel = el('div', 'seletor-data__painel');
+    painel.hidden = true;
+    const roleta = el('div', 'roleta');
+
+    function valorAtual() {
+      return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+    }
+    function diasDoMes() {
+      return new Date(ano, mes, 0).getDate();
+    }
+    function atualizarCaixa() {
+      caixa.textContent = formatarDataCurta(valorAtual());
+    }
+    function emitir() {
+      atualizarCaixa();
+      if (aoMudar) aoMudar(valorAtual());
+    }
+    function ajustarDias() {
+      const total = diasDoMes();
+      if (dia > total) dia = total;
+      const rotulos = Array.from({ length: total }, (_, i) => String(i + 1));
+      if (colDia.quantidade() !== total) colDia.renderizar(rotulos, dia - 1);
+      else colDia.posicionar(dia - 1);
+    }
+
+    const colDia = criarColunaRoleta('Dia', indice => { dia = indice + 1; emitir(); });
+    const colMes = criarColunaRoleta('Mês', indice => { mes = indice + 1; ajustarDias(); emitir(); });
+    const colAno = criarColunaRoleta('Ano', indice => { ano = ANO_MINIMO_ROLETA + indice; ajustarDias(); emitir(); });
+
+    colMes.renderizar(MESES_ROLETA, mes - 1);
+    const anos = Array.from({ length: ANO_MAXIMO_ROLETA - ANO_MINIMO_ROLETA + 1 }, (_, i) => String(ANO_MINIMO_ROLETA + i));
+    colAno.renderizar(anos, ano - ANO_MINIMO_ROLETA);
+    colDia.renderizar(Array.from({ length: diasDoMes() }, (_, i) => String(i + 1)), dia - 1);
+
+    roleta.appendChild(colDia.elemento);
+    roleta.appendChild(colMes.elemento);
+    roleta.appendChild(colAno.elemento);
+
+    const acoes = el('div', 'seletor-data__acoes');
+    const botaoHoje = el('button', 'botao-discreto seletor-data__botao', 'Hoje');
+    botaoHoje.type = 'button';
+    botaoHoje.addEventListener('click', () => definir(dataLocalParaCampo(new Date()), true));
+    const botaoPronto = el('button', 'botao-principal seletor-data__botao', 'Pronto');
+    botaoPronto.type = 'button';
+    botaoPronto.addEventListener('click', fechar);
+    acoes.appendChild(botaoHoje);
+    acoes.appendChild(botaoPronto);
+
+    painel.appendChild(roleta);
+    painel.appendChild(acoes);
+    area.appendChild(caixa);
+    area.appendChild(painel);
+
+    function abrir() {
+      painel.hidden = false;
+      caixa.setAttribute('aria-expanded', 'true');
+      ajustarDias();
+      colMes.posicionar(mes - 1);
+      colAno.posicionar(ano - ANO_MINIMO_ROLETA);
+      document.addEventListener('pointerdown', aoClicarFora);
+      document.addEventListener('keydown', aoTeclar);
+    }
+    function fechar() {
+      painel.hidden = true;
+      caixa.setAttribute('aria-expanded', 'false');
+      document.removeEventListener('pointerdown', aoClicarFora);
+      document.removeEventListener('keydown', aoTeclar);
+    }
+    function aoClicarFora(evento) {
+      if (!area.contains(evento.target)) fechar();
+    }
+    function aoTeclar(evento) {
+      if (evento.key === 'Escape') fechar();
+    }
+    caixa.addEventListener('click', () => (painel.hidden ? abrir() : fechar()));
+
+    function definir(novo, emitirMudanca) {
+      const p = partesDaData(novo);
+      ano = p.ano;
+      mes = p.mes;
+      dia = p.dia;
+      colMes.posicionar(mes - 1);
+      colAno.posicionar(ano - ANO_MINIMO_ROLETA);
+      ajustarDias();
+      if (emitirMudanca) emitir();
+      else atualizarCaixa();
+    }
+
+    atualizarCaixa();
+    return {
+      elemento: area,
+      valor: valorAtual,
+      definir: novo => definir(novo, false)
+    };
+  }
+
+  let seletorEscrever = null;
+
+  // Data escolhida com a hora atual; sem escolha, vale o momento de agora
+  function dataDoRegistro() {
+    return dataComHoraDoRegistro(seletorEscrever ? seletorEscrever.valor() : '', new Date().toISOString());
+  }
+
   function inicializarEscrever() {
-    const hoje = new Intl.DateTimeFormat('pt-BR', {
-      weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'
-    }).format(new Date());
-    $('data-de-hoje').textContent = hoje.charAt(0).toUpperCase() + hoje.slice(1);
+    seletorEscrever = criarSeletorData(dataLocalParaCampo(new Date()));
+    $('seletor-data-registro').replaceWith(seletorEscrever.elemento);
+    seletorEscrever.elemento.id = 'seletor-data-registro';
 
     renderizarSelecoesEscrever();
     atualizarBotaoGuardar();
@@ -432,6 +643,7 @@
     estado.apagarPendente = null;
     estado.edicao = {
       id: registro.id,
+      data: dataLocalParaCampo(new Date(registro.createdAt)),
       texto: registro.text,
       tipo: registro.type,
       sentimentos: new Set(registro.sentimentos),
@@ -462,6 +674,9 @@
     const editando = Boolean(estado.edicao && estado.edicao.id === registro.id);
     if (editando) {
       const edicao = el('div', 'registro__edicao');
+      edicao.appendChild(el('p', 'grupo__rotulo', 'Data do registro'));
+      const seletorData = criarSeletorData(estado.edicao.data, valor => { estado.edicao.data = valor; });
+      edicao.appendChild(seletorData.elemento);
       const campo = el('textarea', 'registro__editar-texto editor-texto');
       campo.value = estado.edicao.texto;
       campo.rows = 7;
@@ -530,7 +745,8 @@
           text: campo.value,
           type: estado.edicao.tipo,
           sentimentos: Array.from(estado.edicao.sentimentos),
-          mentes: Array.from(estado.edicao.mentes)
+          mentes: Array.from(estado.edicao.mentes),
+          createdAt: dataComHoraDoRegistro(estado.edicao.data, registro.createdAt)
         });
         if (!atualizado) {
           status.textContent = 'Não foi possível salvar. Mantenha texto, tipo, sentimento e mente preenchidos.';

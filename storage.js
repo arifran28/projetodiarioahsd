@@ -115,9 +115,10 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     const mentes = filtrarValidos(campos.mentes, MentesValidas);
     if (!texto || !IDsValidos.has(campos.type) || !sentimentos.length || !mentes.length) return null;
 
+    const dataEscolhida = typeof campos.createdAt === 'string' ? Date.parse(campos.createdAt) : NaN;
     const registro = {
       id: gerarId(),
-      createdAt: new Date().toISOString(),
+      createdAt: new Date(Number.isNaN(dataEscolhida) ? Date.now() : dataEscolhida).toISOString(),
       type: campos.type,
       sentimentos,
       mentes,
@@ -148,12 +149,14 @@ window.DIARIO_ARMAZENAMENTO = (function () {
     const indice = lista.findIndex(item => item.id === id);
     if (indice < 0) return null;
 
+    const dataEscolhida = typeof campos.createdAt === 'string' ? Date.parse(campos.createdAt) : NaN;
     const atualizado = {
       ...lista[indice],
       text: campos.text,
       type,
       sentimentos,
-      mentes
+      mentes,
+      createdAt: Number.isNaN(dataEscolhida) ? lista[indice].createdAt : new Date(dataEscolhida).toISOString()
     };
     lista[indice] = atualizado;
     return gravarBruto(lista) ? atualizado : null;
