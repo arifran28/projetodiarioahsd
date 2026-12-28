@@ -9,7 +9,7 @@ window.DIARIO_CONTEUDO = (function () {
 
   // Versão do código carregado neste navegador.
   // Ao publicar uma nova versão, atualizar junto com versao.json e VERSAO em sw.js.
-  const VERSAO_APP = '1.10.18';
+  const VERSAO_APP = '1.10.21';
 
   // Seleção única, obrigatória para guardar na aba Escrever
   const TIPOS = [

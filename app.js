@@ -1000,11 +1000,6 @@
   }
 
   function inicializarSobre() {
-    $('copiar-pix').addEventListener('click', async () => {
-      const ok = await copiarTexto($('chave-pix').textContent.trim());
-      $('status-pix').textContent = ok ? 'Chave Pix copiada.' : 'Não foi possível copiar; selecione a chave acima.';
-    });
-
     $('copiar-email').addEventListener('click', async () => {
       const ok = await copiarTexto($('email-contato').textContent.trim());
       $('status-email').textContent = ok ? 'E-mail copiado.' : 'Não foi possível copiar; selecione e copie o e-mail acima.';
