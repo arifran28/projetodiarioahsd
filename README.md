@@ -45,6 +45,17 @@ Para publicar uma nova versão, atualize os três valores de versão juntos:
 `versao.json` (`versao`), `VERSAO_APP` em `content.js` e `VERSAO` em `sw.js`.
 Trocar `VERSAO` em `sw.js` troca o nome do cache, garantindo que os arquivos novos substituam os antigos.
 
+## Apoie este projeto 💛
+
+Este diário é um espaço seguro para guardar ideias e se conhecer melhor. Ele vai sempre ser gratuito.
+
+Ele está te ajudando e sendo útil? Considere doar qualquer valor para me incentivar a mantê-lo e a criar mais conteúdo sobre AH/SD.
+
+Se não puder doar, não tem problema. Continue usando e compartilhe com quem possa precisar. Obrigada por estar aqui!
+
+- **Chave Pix (e-mail):** `projetodiarioahsd@gmail.com`
+- **Contato:** `projetodiarioahsd@gmail.com`
+
 ## Privacidade
 
 Tudo fica apenas no `localStorage` deste navegador: não há login, backend, analytics nem requisições externas.
