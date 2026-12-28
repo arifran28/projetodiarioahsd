@@ -12,6 +12,8 @@ cd "Diário AHSD"
 python3 -m http.server 8000
 # acesse http://localhost:8000
 ```
+Abrir no Browser:
+https://arifran28.github.io/projetodiarioahsd/
 
 Na primeira abertura, uma página curta apresenta como o diário funciona; avance pela seta à direita
 (ou toque em "Ir direto ao diário"). Ela não volta a aparecer depois de concluída.
