@@ -1185,6 +1185,38 @@
     renderizarEspelho();
     registrarServiceWorker();
     inicializarAtualizacao();
+    inicializarInstalacao();
+  }
+
+  // ---------- Instalação do app (botão some depois de instalado) ----------
+  let eventoInstalacao = null;
+
+  function estaInstalado() {
+    return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  }
+
+  function inicializarInstalacao() {
+    const bloco = $('instalar-app');
+    const botao = $('botao-instalar');
+    const ocultar = () => {
+      eventoInstalacao = null;
+      bloco.hidden = true;
+    };
+    if (estaInstalado()) return ocultar();
+
+    window.addEventListener('beforeinstallprompt', evento => {
+      evento.preventDefault();
+      eventoInstalacao = evento;
+      bloco.hidden = false;
+    });
+    window.addEventListener('appinstalled', ocultar);
+
+    botao.addEventListener('click', async () => {
+      if (!eventoInstalacao) return;
+      eventoInstalacao.prompt();
+      const escolha = await eventoInstalacao.userChoice;
+      ocultar();
+    });
   }
 
   // ---------- Inicialização ----------

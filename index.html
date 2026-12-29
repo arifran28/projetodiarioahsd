@@ -165,6 +165,11 @@
     <!-- ===================== A. ESCREVER ===================== -->
     <section id="painel-escrever" class="painel" role="tabpanel"
              aria-labelledby="aba-escrever" tabindex="0">
+      <!-- Instalação: o botão aparece só quando o navegador permite instalar e some depois -->
+      <div class="instalar-app" id="instalar-app" hidden>
+        <p class="instalar-app__texto">Instale o Diário AHSD no seu aparelho para abrir como aplicativo.</p>
+        <button class="botao-discreto instalar-app__botao" id="botao-instalar" type="button">Instalar app</button>
+      </div>
       <!-- Aviso inline de nova versão: sem pop-up, sem notificação, sem cobrança -->
       <div id="aviso-atualizacao" class="aviso-atualizacao" role="status" aria-live="polite" hidden>
         <p class="aviso-atualizacao__texto">Nova versão disponível</p>

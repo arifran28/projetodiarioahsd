@@ -309,6 +309,30 @@ body {
 }
 
 /* ------------------------- A. Escrever ------------------------- */
+.instalar-app {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+  padding: 12px 16px;
+  border: 1px solid var(--borda-forte);
+  border-radius: var(--raio);
+  background: var(--superficie-suave);
+}
+.instalar-app[hidden] { display: none; }
+.instalar-app__texto {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--tinta);
+}
+.instalar-app__botao {
+  padding: 7px 14px;
+  font-size: 0.82rem;
+  border-color: var(--borda-forte);
+}
 .aviso-atualizacao {
   display: flex;
   align-items: center;
@@ -1272,6 +1296,7 @@ body {
   .editor-formatado .editor-previa,
   .anca__texto,
   .aviso-atualizacao__texto,
+  .instalar-app__texto,
   .dado-copiavel,
   .rodape,
   .campo-texto,
