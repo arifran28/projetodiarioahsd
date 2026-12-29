@@ -1,360 +1,525 @@
-<!doctype html>
-<html lang="pt-BR">
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="calm-dark">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Diário privado de superdotação e autoconhecimento. Escrita livre, espelho de padrões e explicações curtas sobre AH/SD. Tudo fica apenas neste navegador.">
-  <meta name="theme-color" content="#a9cff0">
-  <meta name="color-scheme" content="light dark">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Diário AHSD">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#141820" />
+  <meta name="description" content="Diário neuroafirmativo e cofre de hiperfocos para pessoas com Altas Habilidades / Superdotação (AH/SD)." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Núcleo AH/SD — Diário & Regulação</title>
 
-  <title>Diário AHSD — Superdotação &amp; Autoconhecimento</title>
-
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
-
-  <!-- Primeira abertura: página de apresentação, com cenas avançadas pela seta à direita -->
-  <section id="boas-vindas" class="boas-vindas" aria-label="Como o Diário AHSD funciona" hidden>
-    <div class="boas-vindas__cena cena--1" data-cena="0">
-      <div class="cena__arte" aria-hidden="true">
-        <svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="120" cy="90" r="76" fill="#b9dcf8" opacity="0.55"/>
-          <rect x="64" y="34" width="112" height="116" rx="12" fill="#f4faff" stroke="#5f9bd0" stroke-width="2"/>
-          <path d="M64 48h112" stroke="#9bc9ee" stroke-width="2"/>
-          <path d="M88 76h64M88 96h54M88 116h40" stroke="#7ab8e8" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="180" cy="44" r="9" fill="#1d74bd" opacity="0.65"/>
-        </svg>
-      </div>
-      <p class="cena__indice">01 · Um lugar só seu</p>
-      <h2 class="cena__titulo">Escreva livremente.</h2>
-      <p class="cena__texto">Sem título, sem limite,<br>sem cobrança.</p>
-    </div>
-
-    <div class="boas-vindas__cena cena--2" data-cena="1" hidden>
-      <div class="cena__arte" aria-hidden="true">
-        <svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="120" cy="90" r="76" fill="#c6e6fb" opacity="0.6"/>
-          <path d="M42 126c26-30 52-30 78 0s52 30 78 0" stroke="#7fc0ed" stroke-width="3" stroke-linecap="round"/>
-          <path d="M42 104c26-30 52-30 78 0s52 30 78 0" stroke="#a8d6f6" stroke-width="3" stroke-linecap="round"/>
-          <rect x="78" y="38" width="84" height="48" rx="14" fill="#f4faff" stroke="#5f9bd0" stroke-width="2"/>
-          <path d="M98 62h44" stroke="#1d74bd" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="120" cy="62" r="3" fill="#1d74bd"/>
-        </svg>
-      </div>
-      <p class="cena__indice">02 · No seu ritmo</p>
-      <h2 class="cena__titulo">Do jeito que fizer sentido.</h2>
-      <p class="cena__texto">Toque em <strong>“Me dê uma pergunta”</strong><br>ou escreva livremente no diário.</p>
-    </div>
-
-    <div class="boas-vindas__cena cena--3" data-cena="2" hidden>
-      <div class="cena__arte" aria-hidden="true">
-        <svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="120" cy="90" r="76" fill="#b2d9f7" opacity="0.6"/>
-          <rect x="52" y="50" width="76" height="28" rx="14" fill="#1d74bd"/>
-          <rect x="136" y="50" width="56" height="28" rx="14" fill="#f4faff" stroke="#5f9bd0" stroke-width="2"/>
-          <rect x="66" y="94" width="62" height="28" rx="14" fill="#f4faff" stroke="#5f9bd0" stroke-width="2"/>
-          <rect x="136" y="94" width="64" height="28" rx="14" fill="#73b6ea"/>
-          <path d="M70 64h40M148 64h32M78 108h38M148 108h40" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity="0.9"/>
-        </svg>
-      </div>
-      <p class="cena__indice">03 · Ao guardar</p>
-      <h2 class="cena__titulo">Nomeie o que está sentindo.</h2>
-      <p class="cena__texto">Depois da escrita, escolha<br>os sentimentos e o estado da sua mente.</p>
-    </div>
-
-    <div class="boas-vindas__cena cena--4" data-cena="3" hidden>
-      <div class="cena__arte" aria-hidden="true">
-        <svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="120" cy="90" r="76" fill="#c2e3fb" opacity="0.6"/>
-          <circle cx="120" cy="90" r="52" stroke="#5f9bd0" stroke-width="2" fill="#f4faff"/>
-          <circle cx="120" cy="90" r="36" stroke="#7fc0ed" stroke-width="2"/>
-          <circle cx="120" cy="90" r="18" fill="#1d74bd" opacity="0.7"/>
-          <circle cx="172" cy="44" r="8" fill="#73b6ea"/>
-          <circle cx="66" cy="134" r="6" fill="#5f9bd0" opacity="0.7"/>
-        </svg>
-      </div>
-      <p class="cena__indice">04 · Espelho</p>
-      <h2 class="cena__titulo">Veja o que se repete.</h2>
-      <p class="cena__texto">Seus registros, sem metas<br>nem sequências.</p>
-    </div>
-
-    <div class="boas-vindas__cena cena--5" data-cena="4" hidden>
-      <div class="cena__arte" aria-hidden="true">
-        <svg viewBox="0 0 240 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="120" cy="90" r="76" fill="#b6dcf8" opacity="0.6"/>
-          <rect x="62" y="44" width="56" height="92" rx="8" fill="#f4faff" stroke="#5f9bd0" stroke-width="2"/>
-          <rect x="122" y="44" width="56" height="92" rx="8" fill="#d9edfc" stroke="#5f9bd0" stroke-width="2"/>
-          <path d="M74 68h32M74 84h32M74 100h24M134 68h32M134 84h32M134 100h24" stroke="#73b6ea" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="120" cy="148" r="5" fill="#1d74bd"/>
-        </svg>
-      </div>
-      <p class="cena__indice">05 · Biblioteca e privacidade</p>
-      <h2 class="cena__titulo">Leia quando quiser.</h2>
-      <p class="cena__texto">Explicações curtas sobre AH/SD.<br>Tudo fica neste navegador.</p>
-    </div>
-
-    <div class="boas-vindas__controles">
-      <button class="seta seta--esquerda" id="cena-anterior" type="button" aria-label="Cena anterior" hidden>←</button>
-      <div class="boas-vindas__meio">
-        <div class="cena__pontos" id="cena-pontos" aria-hidden="true"></div>
-        <p class="boas-vindas__dica" id="cena-dica">Toque na seta para continuar</p>
-        <button class="link-discreto boas-vindas__pular" id="cena-pular" type="button">Ir direto ao diário</button>
-      </div>
-      <button class="seta seta--direita" id="cena-proxima" type="button" aria-label="Próxima cena">→</button>
-    </div>
-  </section>
-
-  <header class="cabecalho">
-    <div class="cabecalho__interno">
-      <div class="marca">
-        <h1 class="marca__titulo">Diário AHSD</h1>
-        <p class="marca__subtitulo">Superdotação &amp; Autoconhecimento</p>
-      </div>
-      <button
-        id="alternar-tema"
-        class="botao-tema"
-        type="button"
-        aria-label="Alternar modo claro e escuro"
-        title="Alternar modo claro e escuro"
-      >
-        <span class="botao-tema__icone" aria-hidden="true"></span>
-        <span class="botao-tema__rotulo">Modo escuro</span>
-      </button>
-    </div>
-  </header>
-
-  <!-- Navegação: quatro abas, inferior no celular e superior em telas largas -->
-  <nav id="menu-navegacao" class="abas" aria-label="Seções do diário">
-    <div class="abas__interno" role="tablist">
-      <button class="aba" id="aba-escrever" role="tab" type="button"
-              aria-controls="painel-escrever" aria-selected="true" tabindex="0"
-              data-aba="escrever">
-        <span class="aba__indice" aria-hidden="true">01</span>
-        <span class="aba__nome">Escrever</span>
-      </button>
-      <button class="aba" id="aba-espelho" role="tab" type="button"
-              aria-controls="painel-espelho" aria-selected="false" tabindex="-1"
-              data-aba="espelho">
-        <span class="aba__indice" aria-hidden="true">02</span>
-        <span class="aba__nome">Espelho</span>
-      </button>
-      <button class="aba" id="aba-biblioteca" role="tab" type="button"
-              aria-controls="painel-biblioteca" aria-selected="false" tabindex="-1"
-              data-aba="biblioteca">
-        <span class="aba__indice" aria-hidden="true">03</span>
-        <span class="aba__nome">Biblioteca</span>
-      </button>
-      <button class="aba" id="aba-sobre" role="tab" type="button"
-              aria-controls="painel-sobre" aria-selected="false" tabindex="-1"
-              data-aba="sobre">
-        <span class="aba__indice" aria-hidden="true">04</span>
-        <span class="aba__nome">Sobre</span>
-      </button>
-    </div>
-  </nav>
-
-  <main id="conteudo" class="conteudo">
-
-    <!-- ===================== A. ESCREVER ===================== -->
-    <section id="painel-escrever" class="painel" role="tabpanel"
-             aria-labelledby="aba-escrever" tabindex="0">
-      <!-- Aviso inline de nova versão: sem pop-up, sem notificação, sem cobrança -->
-      <div id="aviso-atualizacao" class="aviso-atualizacao" role="status" aria-live="polite" hidden>
-        <p class="aviso-atualizacao__texto">Nova versão disponível</p>
-        <button class="botao-discreto aviso-atualizacao__botao" id="botao-atualizar" type="button">Atualizar</button>
-      </div>
-
-      <div class="folha">
-        <p class="grupo__rotulo">Data do registro</p>
-        <div id="seletor-data-registro"></div>
-        <h2 class="titulo-secao titulo-secao--pequeno">Meu Diário</h2>
-        <p class="introducao">Sem título, sem limite, sem obrigação.</p>
-
-        <p class="dica-formatacao">Para formatar, use **negrito**, *itálico* ou - lista.</p>
-
-        <label class="oculto" for="texto-livre">Escrita livre</label>
-        <div class="editor-formatado editor-formatado--folha">
-          <div class="editor-previa" id="previa-escrita" aria-hidden="true"></div>
-          <textarea
-            id="texto-livre"
-            class="folha__texto editor-texto"
-            rows="12"
-            spellcheck="true"
-          ></textarea>
+  <!-- INTRODUÇÃO (aparece antes da página inicial) -->
+  <div id="intro" class="intro-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="intro-title">
+    <div class="intro-card">
+      <section class="intro-slide active" aria-label="Boas-vindas">
+        <div class="intro-header">
+          <img src="./icon.svg" alt="" class="intro-icon" width="64" height="64" />
+          <h1 id="intro-title">Bem-vindo(a) ao Núcleo AH/SD</h1>
+          <p class="muted">Um diário de regulação feito para mentes intensas, curiosas e multipotenciais.</p>
         </div>
-      </div>
-
-      <!-- Pergunta-âncora opcional, acima de "Organize seu diário" -->
-      <div class="pergunta-area">
-        <button class="botao-discreto" id="me-de-pergunta" type="button">Me dê uma pergunta</button>
-        <div id="anca-bloco" class="anca" hidden>
-          <p class="anca__rotulo">Pergunta-âncora</p>
-          <blockquote class="anca__texto" id="anca-texto"></blockquote>
-          <div class="anca__acoes">
-            <button class="link-discreto" id="anca-outra" type="button">Outra pergunta</button>
-            <button class="link-discreto" id="anca-dispensar" type="button">Dispensar</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- Opções clicáveis em caixa separada, abaixo da folha de escrita -->
-      <section class="organizacao" aria-labelledby="titulo-organizacao">
-        <h3 class="organizacao__titulo" id="titulo-organizacao">Organize seu diário</h3>
-        <p class="organizacao__aviso">Para guardar, escolha pelo menos uma opção em cada parte.</p>
-
-        <!-- Tipo de registro: escolha única, obrigatória para salvar -->
-        <fieldset class="grupo">
-          <legend class="grupo__rotulo">Tipo de registro <span class="grupo__opcional grupo__opcional--necessario">necessário</span></legend>
-          <div class="chip-linha" id="tipos-registro"></div>
-        </fieldset>
-
-        <!-- Como estou me sentindo: escolha múltipla, obrigatória para salvar -->
-        <fieldset class="grupo">
-          <legend class="grupo__rotulo">Como estou me sentindo <span class="grupo__opcional grupo__opcional--necessario">necessário</span></legend>
-          <div class="chip-linha" id="sentimentos"></div>
-        </fieldset>
-
-        <!-- Estou com a mente: escolha múltipla, obrigatória para salvar -->
-        <fieldset class="grupo">
-          <legend class="grupo__rotulo">Estou com a mente <span class="grupo__opcional grupo__opcional--necessario">necessário</span></legend>
-          <div class="chip-linha" id="mentes"></div>
-        </fieldset>
-
-        <div class="acoes-salvar">
-          <button class="botao-principal" id="guardar-registro" type="button" disabled>Guardar registro</button>
-        </div>
-        <p class="nota-discreta">Vale baixar uma cópia dos seus registros na aba Espelho de vez em quando, como backup dos seus textos.</p>
-        <p class="status-discreto" id="status-salvamento" role="status" aria-live="polite"></p>
-      </section>
-    </section>
-
-    <!-- ===================== B. ESPELHO ===================== -->
-    <section id="painel-espelho" class="painel" role="tabpanel"
-             aria-labelledby="aba-espelho" tabindex="0" hidden>
-      <div class="cabecalho-secao">
-        <h2 class="titulo-secao">Espelho</h2>
-        <p class="introducao">Um retrato calmo do que você já escreveu. Sem metas, sem sequências, sem cobranças.</p>
-      </div>
-
-      <div id="espelho-vazio" class="vazio" hidden>
-        <p>Ainda não há registros.</p>
-        <p class="nota-discreta">O que você escrever aparece aqui, apenas para você.</p>
-      </div>
-
-      <div id="espelho-conteudo" hidden>
-        <!-- Contadores descritivos -->
-        <div class="resumo" aria-label="Distribuição dos registros">
-          <div class="resumo__item resumo__item--tipos">
-            <span class="resumo__rotulo">Distribuição por tipo</span>
-            <ul class="distribuicao" id="distribuicao-tipos"></ul>
-          </div>
-        </div>
-
-        <!-- Recorrências: clicáveis para filtrar a lista abaixo -->
-        <section class="bloco" aria-labelledby="titulo-recorrencias">
-          <h3 class="subtitulo" id="titulo-recorrencias">O que mais aparece</h3>
-          <div class="recorrencias">
-            <div>
-              <p class="rotulo-menor">Estou com a mente</p>
-              <div class="chip-linha chip-linha--leve" id="recorrencia-mentes"></div>
-            </div>
-            <div>
-              <p class="rotulo-menor">Como estou me sentindo</p>
-              <div class="chip-linha chip-linha--leve" id="recorrencia-sentimentos"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Registros salvos, filtráveis por mente ou sentimento -->
-        <section class="bloco" aria-labelledby="titulo-salvos">
-          <div class="bloco__cabecalho">
-            <h3 class="subtitulo" id="titulo-salvos">Registros Salvos</h3>
-            <button class="link-discreto" id="limpar-filtros" type="button" hidden>Limpar filtros</button>
-          </div>
-
-          <div class="filtros">
-            <div class="filtros__campo">
-              <label class="rotulo-menor" for="filtro-mente">Filtrar por mente</label>
-              <select class="campo-selecao" id="filtro-mente"></select>
-            </div>
-            <div class="filtros__campo">
-              <label class="rotulo-menor" for="filtro-sentimento">Filtrar por sentimento</label>
-              <select class="campo-selecao" id="filtro-sentimento"></select>
-            </div>
-          </div>
-
-          <p class="nota-discreta" id="contagem-filtrada" aria-live="polite"></p>
-          <div class="registros" id="lista-registros"></div>
-          <button class="botao-discreto botao-discreto--central" id="mostrar-mais" type="button" hidden>Mostrar mais registros</button>
-        </section>
-
-        <!-- Backup local -->
-        <section class="bloco bloco--exportar" aria-labelledby="titulo-exportar">
-          <h3 class="subtitulo" id="titulo-exportar">Exportar meu diário</h3>
-          <p class="nota-discreta">Baixe uma cópia local dos seus registros, quando quiser.</p>
-          <div class="acoes-exportar">
-            <button class="botao-discreto" id="exportar-md" type="button">Baixar .md</button>
-            <button class="botao-discreto" id="exportar-pdf" type="button">Baixar .pdf</button>
-          </div>
-          <p class="status-discreto" id="status-exportacao" role="status" aria-live="polite"></p>
-        </section>
-      </div>
-    </section>
-
-    <!-- ===================== C. BIBLIOTECA ===================== -->
-    <section id="painel-biblioteca" class="painel" role="tabpanel"
-             aria-labelledby="aba-biblioteca" tabindex="0" hidden>
-      <div class="cabecalho-secao">
-        <h2 class="titulo-secao">Biblioteca</h2>
-        <p class="introducao">Explicações curtas para definições rápidas sobre AH/SD.</p>
-      </div>
-
-      <div class="filtro-leituras">
-        <p class="grupo__rotulo" id="rotulo-temas">Escolha por tema <span class="grupo__opcional">opcional</span></p>
-        <div class="chip-linha" id="temas-leituras" role="group" aria-labelledby="rotulo-temas"></div>
-      </div>
-
-      <div class="leituras" id="lista-leituras"></div>
-    </section>
-
-    <!-- ===================== D. SOBRE ===================== -->
-    <section id="painel-sobre" class="painel" role="tabpanel"
-             aria-labelledby="aba-sobre" tabindex="0" hidden>
-      <div class="cabecalho-secao">
-        <h2 class="titulo-secao">Sobre</h2>
-      </div>
-
-      <section class="bloco sobre-bloco" aria-labelledby="titulo-origem">
-        <h3 class="subtitulo" id="titulo-origem">Por que o Diário AHSD existe</h3>
-        <p>A idealizadora do Diário AHSD criou este aplicativo por querer um lugar simples para registrar as descobertas que fazia sobre altas habilidades e superdotação, enquanto aprendia e tentava se compreender melhor. Com o tempo, surgiu a vontade de oferecer esse mesmo espaço a outras pessoas que também buscassem se reconhecer com mais calma e gentileza.</p>
-        <p class="nota-discreta">Um espaço privado, leve e sem cobranças, para escrever no seu ritmo e guardar o que faz sentido para você.</p>
+        <p class="small muted">Vamos conhecer cada área do app em poucos passos.</p>
       </section>
 
-      <section class="bloco sobre-bloco" aria-labelledby="titulo-contato">
-        <h3 class="subtitulo" id="titulo-contato">Dúvidas, sugestões e reclamações</h3>
-        <p>Se quiser falar sobre o aplicativo, enviar uma sugestão ou compartilhar alguma questão, escreva para o e-mail abaixo.</p>
-        <p class="dado-copiavel" id="email-contato">projetodiarioahsd@gmail.com</p>
-        <button class="botao-discreto" id="copiar-email" type="button">Copiar e-mail</button>
-        <p class="status-discreto" id="status-email" role="status" aria-live="polite"></p>
+      <section class="intro-slide" aria-label="Check-in">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">🧠</div>
+          <h2>Check-in</h2>
+        </div>
+        <p>Registre como você está: energia mental, carga sensorial, bateria social, custo de masking e superexcitabilidades.</p>
+        <p class="small muted">Não há certo ou errado. Escreva o que precisar tirar da cabeça, sem pressão.</p>
       </section>
-    </section>
 
-  </main>
+      <section class="intro-slide" aria-label="Hiperfocos">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">✨</div>
+          <h2>Hiperfocos</h2>
+        </div>
+        <p>Guarde ideias e interesses fora da cabeça, com status, tags e um próximo passo pequeno.</p>
+        <p class="small muted">Você não precisa executar tudo agora. O cofre serve para não esquecer e para acompanhar cada interesse no seu ritmo.</p>
+      </section>
 
-  <footer class="rodape">
-    <p>Seus registros ficam somente neste navegador, em armazenamento local.</p>
-  </footer>
+      <section class="intro-slide" aria-label="Desbloqueio">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">🧩</div>
+          <h2>Desbloqueio</h2>
+        </div>
+        <p>Quando o perfeccionismo trava uma tarefa, o roteiro ajuda a descobrir o que realmente está pesando e qual o padrão de "bom o suficiente".</p>
+        <p class="small muted">Ao final, a tarefa vai para o cofre com um passo de 2 minutos.</p>
+      </section>
 
-  <!-- Módulos sem dependências externas, carregados em ordem -->
-  <script src="./content.js"></script>
-  <script src="./storage.js"></script>
+      <section class="intro-slide" aria-label="Timer gentil">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">⏱️</div>
+          <h2>Timer gentil</h2>
+        </div>
+        <p>Blocos de foco com lembretes de pausa no intervalo que você escolher. Nada de alarmes sonoros: o aviso aparece na tela.</p>
+        <p class="small muted">Cada sessão fica registrada, com tempo de foco, pausas feitas e descanso.</p>
+      </section>
+
+      <section class="intro-slide" aria-label="Padrões">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">📊</div>
+          <h2>Padrões</h2>
+        </div>
+        <p>Veja como energia, carga sensorial e tempo de foco e pausa se comportam nos últimos 30 dias.</p>
+        <p class="small muted">Com o tempo, os gráficos mostram o que ajuda e o que pesa para você.</p>
+      </section>
+
+      <section class="intro-slide" aria-label="Privacidade">
+        <div class="intro-header">
+          <div class="intro-emoji" aria-hidden="true">🔒</div>
+          <h2>Seus dados, sua escolha</h2>
+        </div>
+        <p>Tudo fica somente neste dispositivo. Faça backups regulares em <strong>Ajustes</strong> para não perder registros.</p>
+        <p class="small muted">Este app não substitui acompanhamento psicológico, psiquiátrico ou médico.</p>
+        <label class="intro-check">
+          <input type="checkbox" id="intro-skip" />
+          <span>Não mostrar esta introdução novamente</span>
+        </label>
+      </section>
+
+      <div class="intro-dots" id="intro-dots" aria-hidden="true"></div>
+
+      <div class="intro-nav">
+        <button id="btn-intro-prev" type="button" class="btn btn-ghost">Voltar</button>
+        <button id="btn-intro-next" type="button" class="btn btn-primary">Próximo</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Cabeçalho -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icon.svg" alt="" class="brand-icon" width="36" height="36" />
+        <div>
+          <h1>Núcleo AH/SD</h1>
+          <p class="subtitle" id="header-date">Carregando...</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btn-install" class="btn btn-ghost hidden" type="button" title="Instalar aplicativo">
+          📲 Instalar
+        </button>
+      </div>
+    </header>
+
+    <!-- Navegação Principal -->
+    <nav class="nav-tabs" aria-label="Navegação principal">
+      <button class="nav-btn active" data-tab="checkin" type="button"><span class="nav-icon" aria-hidden="true">🧠</span><span class="nav-label">Check-in</span></button>
+      <button class="nav-btn" data-tab="vault" type="button"><span class="nav-icon" aria-hidden="true">✨</span><span class="nav-label">Hiperfocos</span></button>
+      <button class="nav-btn" data-tab="unblock" type="button"><span class="nav-icon" aria-hidden="true">🧩</span><span class="nav-label">Desbloqueio</span></button>
+      <button class="nav-btn" data-tab="patterns" type="button"><span class="nav-icon" aria-hidden="true">📊</span><span class="nav-label">Padrões</span></button>
+      <button class="nav-btn" data-tab="settings" type="button"><span class="nav-icon" aria-hidden="true">⚙️</span><span class="nav-label">Ajustes</span></button>
+    </nav>
+
+    <!-- Conteúdo -->
+    <main class="main-content">
+      <!-- ABA 1: CHECK-IN & DIÁRIO -->
+      <section id="tab-checkin" class="tab-panel active">
+        <div class="grid-2">
+          <form id="checkin-form" class="card">
+            <div class="card-header">
+              <h2>Check-in Neurocognitivo</h2>
+              <span class="badge">Sem pressão</span>
+            </div>
+
+            <div class="field-group">
+              <label for="in-date">Data e hora do registro</label>
+              <input id="in-date" type="datetime-local" required />
+            </div>
+
+            <div class="range-group">
+              <label for="in-energy">Energia Mental: <strong id="val-energy">3</strong>/5</label>
+              <input id="in-energy" type="range" min="1" max="5" value="3" />
+              <div class="range-hints"><span>Exaustão</span><span>Fluxo alto</span></div>
+            </div>
+
+            <div class="range-group">
+              <label for="in-sensory">Carga Sensorial: <strong id="val-sensory">2</strong>/5</label>
+              <input id="in-sensory" type="range" min="1" max="5" value="2" />
+              <div class="range-hints"><span>Confortável</span><span>Saturado(a)</span></div>
+            </div>
+
+            <div class="range-group">
+              <label for="in-social">Bateria Social: <strong id="val-social">3</strong>/5</label>
+              <input id="in-social" type="range" min="1" max="5" value="3" />
+              <div class="range-hints"><span>Esgotada</span><span>Disponível</span></div>
+            </div>
+
+            <div class="range-group">
+              <label for="in-masking">Custo de Masking hoje: <strong id="val-masking">1</strong>/3</label>
+              <input id="in-masking" type="range" min="0" max="3" value="1" />
+              <div class="range-hints"><span>0 - Autêntico</span><span>3 - Muito pesado</span></div>
+            </div>
+
+            <fieldset class="oe-fieldset">
+              <legend>Superexcitabilidades ativas hoje (0 = ausente, 3 = intensa)</legend>
+              <div class="oe-grid">
+                <label class="oe-item">
+                  <span>Intelectual</span>
+                  <input type="range" min="0" max="3" value="1" data-oe="intellectual" />
+                </label>
+                <label class="oe-item">
+                  <span>Imaginativa</span>
+                  <input type="range" min="0" max="3" value="1" data-oe="imaginative" />
+                </label>
+                <label class="oe-item">
+                  <span>Emocional</span>
+                  <input type="range" min="0" max="3" value="1" data-oe="emotional" />
+                </label>
+                <label class="oe-item">
+                  <span>Sensorial</span>
+                  <input type="range" min="0" max="3" value="1" data-oe="sensory" />
+                </label>
+                <label class="oe-item">
+                  <span>Psicomotora</span>
+                  <input type="range" min="0" max="3" value="1" data-oe="psychomotor" />
+                </label>
+              </div>
+            </fieldset>
+
+            <div class="field-group">
+              <div class="prompt-row">
+                <label for="in-notes">Diário Livre / Despejo Mental</label>
+                <button type="button" id="btn-new-prompt" class="btn-link">💡 Sugerir reflexão AH/SD</button>
+              </div>
+              <p id="prompt-display" class="prompt-box hidden"></p>
+              <textarea id="in-notes" rows="4" placeholder="Anote conexões, frustrações, tédio intelectual, insights ou o que precisar tirar da cabeça..."></textarea>
+            </div>
+
+            <div class="field-group">
+              <label for="in-state-tag">Estado predominante</label>
+              <select id="in-state-tag">
+                <option value="Hiperfoco fluido">✨ Hiperfoco fluido</option>
+                <option value="Subestimulado / Tédio">🥱 Subestimulado / Tédio existencial</option>
+                <option value="Superestimulado">⚡ Superestimulado(a)</option>
+                <option value="Paralisado / Perfeccionismo">🧊 Paralisado(a) / Perfeccionismo</option>
+                <option value="Equilibrado">🌿 Equilibrado(a)</option>
+                <option value="Shutdown / Exaustão">🔋 Shutdown / Exaustão</option>
+              </select>
+            </div>
+
+            <button type="submit" id="btn-save-checkin" class="btn btn-primary btn-full">Salvar Registro de Hoje</button>
+            <button type="button" id="btn-cancel-checkin" class="btn btn-ghost btn-full hidden">Cancelar edição</button>
+          </form>
+
+          <!-- Histórico recente -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Registros Recentes</h2>
+            </div>
+            <div class="filter-row">
+              <input id="search-entries" type="search" placeholder="Filtrar notas..." class="input-compact" />
+              <input id="filter-entries-date" type="date" class="input-compact" title="Filtrar por data" />
+              <button type="button" id="btn-clear-entries-date" class="btn btn-ghost btn-compact">Limpar data</button>
+            </div>
+            <div id="entries-list" class="stack-list">
+              <p class="muted">Nenhum registro ainda. Seu primeiro check-in aparecerá aqui.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 2: COFRE DE HIPERFOCOS -->
+      <section id="tab-vault" class="tab-panel">
+        <div class="grid-2">
+          <form id="idea-form" class="card">
+            <div class="card-header">
+              <h2>Capturar Ideia ou Hiperfoco</h2>
+              <span class="badge">Multipotencialidade</span>
+            </div>
+            <p class="muted small">Guarde ideias fora da cabeça para reduzir a ansiedade de esquecer — sem obrigação de executar todas agora.</p>
+
+            <div class="field-group">
+              <label for="idea-title">Nome da ideia / assunto / projeto</label>
+              <input id="idea-title" type="text" required placeholder="Ex: Estudar teoria dos jogos / Criar horta..." />
+            </div>
+
+            <div class="field-group">
+              <label for="idea-desc">Conexões e detalhes</label>
+              <textarea id="idea-desc" rows="3" placeholder="Por que isso te intrigou? Que padrões se conectam aqui?"></textarea>
+            </div>
+
+            <div class="grid-2-inner">
+              <div class="field-group">
+                <label for="idea-status">Status atual</label>
+                <select id="idea-status">
+                  <option value="active">🔥 Em Ebulição (Ativo)</option>
+                  <option value="simmering">🍲 Fogo Baixo (Incubando)</option>
+                  <option value="paused">⏸️ Pausado sem Culpa</option>
+                  <option value="done">✅ Concluído / Saciado</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="idea-tags">Tags (separadas por vírgula)</label>
+                <input id="idea-tags" type="text" placeholder="arte, ciência, código" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="idea-step">Próximo micropasso (opcional)</label>
+              <input id="idea-step" type="text" placeholder="Ex: Ler apenas o resumo do capítulo 1" />
+            </div>
+
+            <button type="submit" id="btn-save-idea" class="btn btn-primary btn-full">Guardar no Cofre</button>
+            <button type="button" id="btn-cancel-idea" class="btn btn-ghost btn-full hidden">Cancelar edição</button>
+          </form>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Seu Cofre de Hiperfocos</h2>
+            </div>
+            <div class="filter-row">
+              <select id="filter-idea-status" class="input-compact">
+                <option value="all">Todos os status</option>
+                <option value="active">🔥 Em Ebulição</option>
+                <option value="simmering">🍲 Fogo Baixo</option>
+                <option value="paused">⏸️ Pausado sem Culpa</option>
+                <option value="done">✅ Concluído</option>
+              </select>
+              <input id="filter-ideas-date" type="date" class="input-compact" title="Filtrar por data" />
+              <button type="button" id="btn-clear-ideas-date" class="btn btn-ghost btn-compact">Limpar data</button>
+            </div>
+            <div id="ideas-list" class="stack-list">
+              <p class="muted">Seu cofre está vazio. Capture um interesse intenso ao lado.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: ANTI-PARALISIA & TIMER GENTIL -->
+      <section id="tab-unblock" class="tab-panel">
+        <div class="grid-2">
+          <form id="unblock-form" class="card">
+            <div class="card-header">
+              <h2>Desbloqueio de Perfeccionismo</h2>
+              <span class="badge">Função Executiva</span>
+            </div>
+            <p class="muted small">
+              Antes de ajustar qualquer coisa, vamos entender o que realmente está pesando e o que de fato precisa ser perfeito.
+            </p>
+
+            <fieldset class="question">
+              <legend>1. O que está pesando mais agora?</legend>
+              <div class="choice-list">
+                <label class="choice"><input type="radio" name="weight" required /> <span>Padrão alto demais</span></label>
+                <label class="choice"><input type="radio" name="weight" /> <span>Medo de ficar medíocre</span></label>
+                <label class="choice"><input type="radio" name="weight" /> <span>Muitas ideias ao mesmo tempo</span></label>
+                <label class="choice"><input type="radio" name="weight" /> <span>Não sei por onde começar</span></label>
+                <label class="choice"><input type="radio" name="weight" /> <span>Falta de energia/foco</span></label>
+              </div>
+            </fieldset>
+
+            <fieldset class="question">
+              <legend>2. Calibragem do "Bom o Suficiente": qual é o critério exato que faz isso precisar ser perfeito?</legend>
+              <div class="choice-list">
+                <label class="choice"><input type="radio" name="criterion" required /> <span>Terminar tudo de uma vez</span></label>
+                <label class="choice"><input type="radio" name="criterion" /> <span>Zero erros de primeira</span></label>
+                <label class="choice"><input type="radio" name="criterion" /> <span>Visual impecável</span></label>
+                <label class="choice"><input type="radio" name="criterion" /> <span>Lógica impecável</span></label>
+              </div>
+            </fieldset>
+
+            <fieldset class="question">
+              <legend>3. Qual é o dano real se isso sair imperfeito hoje e qual é o dano de não sair?</legend>
+              <div class="field-group">
+                <label for="unblock-cost-imperfect">Se sair imperfeito:</label>
+                <input id="unblock-cost-imperfect" type="text" placeholder="Ex.: Preciso ajustar depois / alguém aponta uma lacuna." />
+              </div>
+              <div class="field-group" style="margin-bottom:0;">
+                <label for="unblock-cost-stuck">Se ficar travado:</label>
+                <input id="unblock-cost-stuck" type="text" placeholder="Ex.: Zero feedback, prazo estoura, energia gasta remoendo." />
+              </div>
+            </fieldset>
+
+            <div class="field-group">
+              <label for="unblock-micro">4. Qual é a ação de 2 minutos agora? (opcional)</label>
+              <input id="unblock-micro" type="text" placeholder="Ex: Abrir o arquivo e colocar o título" />
+            </div>
+
+            <div class="row-actions">
+              <button type="submit" class="btn btn-primary">Enviar para Cofre & Focar</button>
+              <button id="btn-clear-unblock" type="button" class="btn btn-ghost">Limpar</button>
+            </div>
+          </form>
+
+          <div class="card timer-card">
+            <div class="card-header">
+              <h2>Timer Gentil (Sem Alarme Estridente)</h2>
+              <span class="badge">Silencioso</span>
+            </div>
+            <p class="muted small">Foco com lembretes de pausa. Nenhum alarme sonoro: quando for hora, um aviso aparece na tela.</p>
+
+            <div class="timer-display" id="timer-display">15:00</div>
+            <p id="timer-label" class="muted">Pronto para começar sem pressão</p>
+
+            <div class="timer-presets">
+              <button type="button" class="btn btn-ghost timer-preset" data-min="5">5 min (Atrito zero)</button>
+              <button type="button" class="btn btn-ghost timer-preset" data-min="15">15 min (Curto)</button>
+              <button type="button" class="btn btn-ghost timer-preset" data-min="25">25 min (Foco)</button>
+            </div>
+
+            <div class="timer-settings">
+              <div class="field-group">
+                <label for="timer-reminder">Lembrar pausa a cada</label>
+                <select id="timer-reminder">
+                  <option value="15">15 min de foco</option>
+                  <option value="20">20 min de foco</option>
+                  <option value="25">25 min de foco</option>
+                  <option value="30">30 min de foco</option>
+                  <option value="45">45 min de foco</option>
+                  <option value="60">60 min de foco</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="timer-break">Duração da pausa</label>
+                <select id="timer-break">
+                  <option value="5">5 min (mínimo)</option>
+                  <option value="10">10 min</option>
+                  <option value="15">15 min</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="row-actions center">
+              <button id="btn-timer-toggle" type="button" class="btn btn-primary">Iniciar</button>
+              <button id="btn-timer-reset" type="button" class="btn btn-ghost">Resetar</button>
+            </div>
+
+            <div class="timer-log">
+              <div class="card-header" style="margin-top:1.25rem;">
+                <h3>Registro do Timer</h3>
+                <span class="badge">Pausas hoje: <strong id="timer-breaks-today">0</strong></span>
+              </div>
+              <div id="timer-log" class="stack-list">
+                <p class="muted">Nenhuma sessão registrada ainda. Inicie um bloco para começar o registro.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 4: PADRÕES & INSIGHTS -->
+      <section id="tab-patterns" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Padrões de Energia × Carga Sensorial (Últimos 30 registros)</h2>
+          </div>
+          <div id="chart-container" class="chart-box">
+            <p class="muted">Registre ao menos 2 check-ins para visualizar seus padrões.</p>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top: 1rem;">
+          <div class="card-header">
+            <h2>Tempo de Foco × Pausa (Últimos 30 dias)</h2>
+          </div>
+          <div id="focus-chart" class="chart-box">
+            <p class="muted">Use o Timer Gentil para visualizar seus tempos de foco e pausa.</p>
+          </div>
+          <div class="item-meta" style="margin-top:0.35rem;">
+            <span style="color:var(--accent);">● Foco</span> &nbsp;&nbsp;
+            <span style="color:var(--calm);">● Pausa</span>
+          </div>
+          <p id="focus-summary" class="small muted" style="margin-top:0.5rem;"></p>
+        </div>
+
+        <div class="grid-2" style="margin-top: 1rem;">
+          <div class="card">
+            <h2>Perfil Médio das Superexcitabilidades</h2>
+            <div id="oe-summary" class="oe-bars"></div>
+          </div>
+          <div class="card">
+            <h2>Observações Automáticas</h2>
+            <div id="insights-box" class="stack-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 5: CONFIGURAÇÕES SENSORIAIS & DADOS -->
+      <section id="tab-settings" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <h2>Ergonomia Sensorial</h2>
+            <div class="field-group">
+              <label for="set-theme">Paleta Visual</label>
+              <select id="set-theme">
+                <option value="calm-dark">🌙 Escuro Calmo (Baixo brilho)</option>
+                <option value="soft-light">☀️ Claro Suave (Sem branco estourado)</option>
+                <option value="sepia">📜 Sépia Papel</option>
+                <option value="low-stim">🪨 Baixo Estímulo (Monocromático)</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="set-font">Tamanho do Texto</label>
+              <select id="set-font">
+                <option value="normal">Padrão</option>
+                <option value="large">Ampliado (Mais confortável)</option>
+              </select>
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="set-reduced-motion" />
+              <span>Reduzir animações e transições</span>
+            </label>
+          </div>
+
+          <div class="card">
+            <h2>Privacidade, Backup e Terapia</h2>
+            <p class="muted small">
+              Seus dados nunca saem do seu dispositivo. Não há servidor, rastreadores ou conta obrigatória.
+            </p>
+
+            <div class="stack-actions">
+              <button id="btn-export-pdf" type="button" class="btn btn-primary">🖨️ Salvar Relatório em PDF</button>
+              <button id="btn-export-md" type="button" class="btn btn-ghost">📄 Exportar Relatório para Terapia (.md)</button>
+              <button id="btn-export-json" type="button" class="btn btn-ghost">💾 Fazer Backup Completo (.json)</button>
+              <label class="btn btn-ghost file-btn">
+                📥 Restaurar Backup (.json)
+                <input id="input-import-json" type="file" accept=".json" hidden />
+              </label>
+              <button id="btn-wipe-data" type="button" class="btn btn-danger">🗑️ Apagar Todos os Dados Locais</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-version">Núcleo AH/SD · versão <span id="app-version"></span></footer>
+  </div>
+
+  <!-- POPUP DE LEMBRETE DE PAUSA -->
+  <div id="reminder-modal" class="modal-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="reminder-title">
+    <div class="modal-card">
+      <h2 id="reminder-title">🌿 Hora da pausa</h2>
+      <p id="reminder-text" class="muted"></p>
+      <div class="row-actions center">
+        <button id="btn-break-now" type="button" class="btn btn-primary">Fazer pausa</button>
+        <button id="btn-snooze" type="button" class="btn btn-ghost">Adiar 5 min</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="update-banner" class="update-banner hidden" role="status" aria-live="polite">
+    <span id="update-text"></span>
+    <div class="update-actions">
+      <button id="btn-update-later" type="button" class="btn btn-ghost btn-compact">Depois</button>
+      <button id="btn-update" type="button" class="btn btn-primary btn-compact">Atualizar</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
   <script src="./app.js"></script>
 </body>
 </html>

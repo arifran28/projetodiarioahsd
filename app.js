@@ -1,1192 +1,1234 @@
-/* ==========================================================================
-   app.js — interface e interações do Diário AHSD
-   Quatro abas (Escrever, Espelho, Biblioteca, Sobre). Sem pop-ups, sem
-   notificações, sem tarefas, metas, prazos ou sequências. O texto do usuário
-   nunca é interpretado como HTML: a formatação digitada é convertida em nós
-   DOM seguros (strong/em/u e blocos) ou inserida como nós de texto.
-   ========================================================================== */
+(() => {
+  const STORAGE_KEY = 'nucleo_ahsd_v1';
+  const TIMER_KEY = 'nucleo_ahsd_timer';
+  const INTRO_KEY = 'nucleo_ahsd_intro_hidden';
 
-(function () {
-  'use strict';
+  const THEMES = ['calm-dark', 'soft-light', 'sepia', 'low-stim'];
+  const FONT_SIZES = ['normal', 'large'];
+  const REMINDER_OPTIONS = [15, 20, 25, 30, 45, 60];
+  const BREAK_OPTIONS = [5, 10, 15];
+  const SNOOZE_MIN = 5;
+  const APP_VERSION = '1.1.0';
+  const APP_DATE = '2026-12-29';
+  const UPDATE_CHECK_MS = 30 * 60 * 1000;
 
-  const {
-    VERSAO_APP, TIPOS, SENTIMENTOS, MENTES, TEMAS_LEITURAS,
-    PERGUNTAS_ANCORA, LEITURAS
-  } = window.DIARIO_CONTEUDO;
-  const armazenamento = window.DIARIO_ARMAZENAMENTO;
-
-  const $ = id => document.getElementById(id);
-
-  // ---------- Estado apenas de interface (não persistido) ----------
-  const estado = {
-    aba: 'escrever',
-    tipo: '',
-    sentimentos: new Set(),
-    mentes: new Set(),
-    anca: null,
-    ultimaAnca: null,
-    filtroMente: '',
-    filtroSentimento: '',
-    temaLeitura: '',
-    limiteVisiveis: 8,
-    apagarPendente: null,
-    edicao: null
-  };
-
-  // ---------- Utilitários de DOM ----------
-  function el(tag, classe, texto) {
-    const no = document.createElement(tag);
-    if (classe) no.className = classe;
-    if (texto !== undefined) no.textContent = texto;
-    return no;
-  }
-
-  // Converte **negrito**, *itálico* e __sublinhado__ em nós DOM, sem innerHTML
-  function textoFormatado(destino, texto) {
-    const padrao = /(\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*)/g;
-    let posicao = 0;
-    let correspondencia;
-    while ((correspondencia = padrao.exec(texto)) !== null) {
-      if (correspondencia.index > posicao) {
-        destino.appendChild(document.createTextNode(texto.slice(posicao, correspondencia.index)));
-      }
-      const trecho = correspondencia[0];
-      let no;
-      let interno;
-      if (trecho.startsWith('**')) {
-        no = document.createElement('strong');
-        interno = trecho.slice(2, -2);
-      } else if (trecho.startsWith('__')) {
-        no = document.createElement('u');
-        interno = trecho.slice(2, -2);
-      } else {
-        no = document.createElement('em');
-        interno = trecho.slice(1, -1);
-      }
-      textoFormatado(no, interno);
-      destino.appendChild(no);
-      posicao = padrao.lastIndex;
-    }
-    if (posicao < texto.length) {
-      destino.appendChild(document.createTextNode(texto.slice(posicao)));
-    }
-  }
-
-  // Renderiza um registro salvo respeitando títulos, citações e listas
-  // digitados com os símbolos de formatação. Tudo é criado com nós DOM seguros.
-  function anexarTextoFormatado(destino, texto) {
-    const linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
-    const ehTitulo = linha => /^#{1,6}\s+/.test(linha.trim());
-    const ehCitacao = linha => /^\s*>/.test(linha);
-    const ehItemLista = linha => /^\s*[-•]\s+/.test(linha);
-    const ehEspecial = linha => ehTitulo(linha) || ehCitacao(linha) || ehItemLista(linha);
-
-    function bloco(tag, classe, trechos) {
-      const no = el(tag, classe);
-      trechos.forEach((trecho, indice) => {
-        if (indice > 0) no.appendChild(document.createElement('br'));
-        textoFormatado(no, trecho);
-      });
-      destino.appendChild(no);
-      return no;
-    }
-
-    let indice = 0;
-    while (indice < linhas.length) {
-      const linha = linhas[indice];
-      if (!linha.trim()) { indice++; continue; }
-
-      if (ehTitulo(linha)) {
-        bloco('h3', 'registro__titulo-formatado', [linha.trim().replace(/^#{1,6}\s+/, '')]);
-        indice++;
-        continue;
-      }
-
-      if (ehCitacao(linha)) {
-        const trechos = [];
-        while (indice < linhas.length && ehCitacao(linhas[indice])) {
-          trechos.push(linhas[indice].replace(/^\s*>\s?/, ''));
-          indice++;
-        }
-        bloco('blockquote', 'registro__citacao', trechos);
-        continue;
-      }
-
-      if (ehItemLista(linha)) {
-        const lista = el('ul', 'registro__lista');
-        while (indice < linhas.length && ehItemLista(linhas[indice])) {
-          const item = el('li');
-          textoFormatado(item, linhas[indice].replace(/^\s*[-•]\s+/, ''));
-          lista.appendChild(item);
-          indice++;
-        }
-        destino.appendChild(lista);
-        continue;
-      }
-
-      const trechos = [];
-      while (indice < linhas.length && linhas[indice].trim() && !ehEspecial(linhas[indice])) {
-        trechos.push(linhas[indice]);
-        indice++;
-      }
-      bloco('p', '', trechos);
-    }
-  }
-
-  // Editor em tempo real: a prévia formatada fica sob o textarea (cujo texto
-  // é transparente), preservando linha a linha o que está sendo digitado.
-  function anexarTextoEditor(destino, texto) {
-    const linhas = String(texto || '').replace(/\r\n?/g, '\n').split('\n');
-    linhas.forEach((linha, indice) => {
-      if (indice > 0) destino.appendChild(document.createElement('br'));
-      if (!linha.trim()) return;
-      const titulo = linha.trim().match(/^#{1,6}\s+(.*)$/);
-      const citacao = linha.match(/^\s*>\s?(.*)$/);
-      const item = linha.match(/^\s*[-•]\s+(.*)$/);
-      let no;
-      if (titulo) {
-        no = el('span', 'editor-titulo');
-        textoFormatado(no, titulo[1]);
-      } else if (item) {
-        no = el('span', 'editor-item');
-        no.appendChild(document.createTextNode('• '));
-        textoFormatado(no, item[1]);
-      } else if (citacao && /^\s*>/.test(linha)) {
-        no = el('span', 'editor-citacao');
-        textoFormatado(no, citacao[1]);
-      } else {
-        no = el('span', '');
-        textoFormatado(no, linha);
-      }
-      destino.appendChild(no);
-    });
-  }
-
-  function inicializarEditorFormatado(wrap) {
-    if (!wrap) return null;
-    const previa = wrap.querySelector('.editor-previa');
-    const area = wrap.querySelector('textarea');
-    if (!previa || !area) return null;
-    previa.setAttribute('aria-hidden', 'true');
-    function renderizar() {
-      previa.replaceChildren();
-      anexarTextoEditor(previa, area.value);
-      previa.scrollTop = area.scrollTop;
-    }
-    area.addEventListener('input', renderizar);
-    area.addEventListener('scroll', () => { previa.scrollTop = area.scrollTop; });
-    renderizar();
-    return renderizar;
-  }
-
-  function criarChip(rotulo, pressionado, aoClicar, classeExtra) {
-    const botao = el('button', 'chip' + (classeExtra ? ' ' + classeExtra : ''), rotulo);
-    botao.type = 'button';
-    botao.setAttribute('aria-pressed', String(pressionado));
-    botao.addEventListener('click', aoClicar);
-    return botao;
-  }
-
-  // ---------- Tema claro / escuro ----------
-  function aplicarTema(tema) {
-    document.documentElement.dataset.tema = tema;
-    const escuro = tema === 'escuro';
-    $('alternar-tema').querySelector('.botao-tema__icone').textContent = escuro ? '☀' : '☾';
-    $('alternar-tema').querySelector('.botao-tema__rotulo').textContent = escuro ? 'Modo claro' : 'Modo escuro';
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', escuro ? '#0e1b2a' : '#a9cff0');
-  }
-
-  function inicializarTema() {
-    const salvo = armazenamento.lerTema();
-    const preferido = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'escuro' : 'claro';
-    aplicarTema(salvo === 'claro' || salvo === 'escuro' ? salvo : preferido);
-
-    $('alternar-tema').addEventListener('click', () => {
-      const proximo = document.documentElement.dataset.tema === 'escuro' ? 'claro' : 'escuro';
-      aplicarTema(proximo);
-      armazenamento.salvarTema(proximo);
-    });
-  }
-
-  // ---------- Navegação de quatro abas ----------
-  function ativarAba(nome) {
-    // Sai da confirmação de exclusão ao mudar de aba, para não deixar um
-    // "Confirmar apagar" pendente quando a pessoa voltar ao Espelho.
-    if (estado.apagarPendente || estado.edicao) {
-      estado.apagarPendente = null;
-      estado.edicao = null;
-      renderizarRegistros();
-    }
-    estado.aba = nome;
-    for (const aba of document.querySelectorAll('.aba')) {
-      const ativa = aba.dataset.aba === nome;
-      aba.setAttribute('aria-selected', String(ativa));
-      aba.tabIndex = ativa ? 0 : -1;
-      $('painel-' + aba.dataset.aba).hidden = !ativa;
-    }
-    // Cada abertura de aba começa no topo, sem animação e sem depender de scroll suave
-    window.scrollTo(0, 0);
-    if (nome === 'espelho') renderizarEspelho();
-  }
-
-  function inicializarAbas() {
-    const abas = Array.from(document.querySelectorAll('.aba'));
-    abas.forEach((aba, indice) => {
-      aba.addEventListener('click', () => ativarAba(aba.dataset.aba));
-      aba.addEventListener('keydown', evento => {
-        let alvo = null;
-        if (evento.key === 'ArrowRight') alvo = abas[(indice + 1) % abas.length];
-        if (evento.key === 'ArrowLeft') alvo = abas[(indice - 1 + abas.length) % abas.length];
-        if (evento.key === 'Home') alvo = abas[0];
-        if (evento.key === 'End') alvo = abas[abas.length - 1];
-        if (alvo) {
-          evento.preventDefault();
-          ativarAba(alvo.dataset.aba);
-          alvo.focus();
-        }
-      });
-    });
-  }
-
-  // ---------- A. Escrever ----------
-  function renderizarSelecoesEscrever() {
-    const linhaTipos = $('tipos-registro');
-    linhaTipos.replaceChildren();
-    for (const tipo of TIPOS) {
-      linhaTipos.appendChild(criarChip(tipo.rotulo, estado.tipo === tipo.id, () => {
-        // Um clique seleciona; clicar de novo desmarca.
-        estado.tipo = estado.tipo === tipo.id ? '' : tipo.id;
-        renderizarSelecoesEscrever();
-        atualizarBotaoGuardar();
-      }));
-    }
-
-    const linhaSentimentos = $('sentimentos');
-    linhaSentimentos.replaceChildren();
-    for (const sentimento of SENTIMENTOS) {
-      linhaSentimentos.appendChild(criarChip(sentimento, estado.sentimentos.has(sentimento), () => {
-        if (estado.sentimentos.has(sentimento)) estado.sentimentos.delete(sentimento);
-        else estado.sentimentos.add(sentimento);
-        renderizarSelecoesEscrever();
-        atualizarBotaoGuardar();
-      }));
-    }
-
-    const linhaMentes = $('mentes');
-    linhaMentes.replaceChildren();
-    for (const mente of MENTES) {
-      linhaMentes.appendChild(criarChip(mente, estado.mentes.has(mente), () => {
-        if (estado.mentes.has(mente)) estado.mentes.delete(mente);
-        else estado.mentes.add(mente);
-        renderizarSelecoesEscrever();
-        atualizarBotaoGuardar();
-      }));
-    }
-  }
-
-  function sortearAnca() {
-    const disponiveis = PERGUNTAS_ANCORA.filter(p => p !== estado.ultimaAnca);
-    const escolhida = disponiveis[Math.floor(Math.random() * disponiveis.length)];
-    estado.ultimaAnca = escolhida;
-    estado.anca = escolhida;
-    $('anca-texto').textContent = escolhida;
-    $('anca-bloco').hidden = false;
-  }
-
-  function dispensarAnca() {
-    estado.anca = null;
-    $('anca-bloco').hidden = true;
-  }
-
-  function motivoBloqueioGuardar() {
-    if (!$('texto-livre').value.trim()) return 'Escreva algo antes de guardar.';
-    if (!estado.tipo) return 'Escolha um tipo de registro para guardar.';
-    if (estado.sentimentos.size === 0) return 'Escolha pelo menos um sentimento para guardar.';
-    if (estado.mentes.size === 0) return 'Escolha pelo menos um estado da mente para guardar.';
-    return '';
-  }
-
-  function atualizarBotaoGuardar() {
-    $('guardar-registro').disabled = Boolean(motivoBloqueioGuardar());
-  }
-
-  function guardarRegistro() {
-    const bloqueio = motivoBloqueioGuardar();
-    if (bloqueio) {
-      $('status-salvamento').textContent = bloqueio;
-      return;
-    }
-
-    const criado = armazenamento.guardar({
-      text: $('texto-livre').value,
-      type: estado.tipo,
-      sentimentos: Array.from(estado.sentimentos),
-      mentes: Array.from(estado.mentes),
-      anchorQuestion: estado.anca,
-      createdAt: dataDoRegistro()
-    });
-
-    if (!criado) {
-      $('status-salvamento').textContent = 'Não foi possível guardar neste navegador.';
-      return;
-    }
-
-    // Limpa a folha sem perguntas nem confirmações (e atualiza a prévia)
-    $('texto-livre').value = '';
-    $('texto-livre').dispatchEvent(new Event('input', { bubbles: true }));
-    seletorEscrever.definir(dataLocalParaCampo(new Date()));
-    estado.tipo = '';
-    estado.sentimentos.clear();
-    estado.mentes.clear();
-    dispensarAnca();
-    renderizarSelecoesEscrever();
-    atualizarBotaoGuardar();
-    $('status-salvamento').textContent = 'Guardado às ' + armazenamento.formatarHora(criado.createdAt) + '.';
-
-    // Mantém Espelho em dia com o novo registro
-    renderizarEspelho();
-  }
-
-  // Data no formato AAAA-MM-DD, no fuso local (usada pelo campo de data)
-  function dataLocalParaCampo(data) {
-    const mes = String(data.getMonth() + 1).padStart(2, '0');
-    const dia = String(data.getDate()).padStart(2, '0');
-    return `${data.getFullYear()}-${mes}-${dia}`;
-  }
-
-  // Mantém a hora do registro original quando só a data muda
-  function dataComHoraDoRegistro(valor, isoOriginal) {
-    const original = new Date(isoOriginal);
-    if (!valor || valor === dataLocalParaCampo(original)) return isoOriginal;
-    const [ano, mes, dia] = valor.split('-').map(Number);
-    return new Date(ano, mes - 1, dia, original.getHours(), original.getMinutes(), original.getSeconds()).toISOString();
-  }
-
-  // Soma dias ou meses a uma data AAAA-MM-DD (o mês mantém o dia quando possível)
-  function partesDaData(valor) {
-    const [ano, mes, dia] = valor.split('-').map(Number);
-    return { ano, mes, dia };
-  }
-
-  const ALTURA_ITEM_ROLETA = 44;
-  const ANO_MINIMO_ROLETA = 1900;
-  const ANO_MAXIMO_ROLETA = 2100;
-  const MESES_ROLETA = [
-    'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho',
-    'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'
+  const PROMPTS_AHSD = [
+    'O que te deixou intelectualmente subestimulado(a) ou superestimulado(a) hoje?',
+    'Onde você percebeu masking (camuflagem social) hoje e quanto isso custou?',
+    'Que conexão incomum entre dois assuntos diferentes sua mente fez recentemente?',
+    'Seu perfeccionismo está protegendo um padrão alto ou te impedindo de testar algo?',
+    'Qual das 5 superexcitabilidades mais pediu espaço hoje — e você conseguiu atendê-la?',
+    'Se você não precisasse justificar sua produtividade para ninguém, no que mergulharia agora?'
   ];
 
-  // Uma coluna da roleta: rola até um item, que fica centralizado e selecionado
-  function criarColunaRoleta(rotulo, aoEscolher) {
-    const coluna = el('div', 'roleta__coluna');
-    coluna.setAttribute('role', 'listbox');
-    coluna.setAttribute('aria-label', rotulo);
-    coluna.tabIndex = 0;
-    let quantidade = 0;
-    let indice = 0;
+  const STATUS_LABELS = {
+    active: '🔥 Em Ebulição',
+    simmering: '🍲 Fogo Baixo',
+    paused: '⏸️ Pausado sem Culpa',
+    done: '✅ Concluído'
+  };
 
-    function marcar() {
-      Array.from(coluna.children).forEach((item, i) => {
-        item.setAttribute('aria-selected', String(i === indice));
-      });
+  const OE_LABELS = {
+    intellectual: 'Intelectual',
+    imaginative: 'Imaginativa',
+    emotional: 'Emocional',
+    sensory: 'Sensorial',
+    psychomotor: 'Psicomotora'
+  };
+
+  const CHECKIN_FIELDS = {
+    'in-energy': 'energy',
+    'in-sensory': 'sensoryLoad',
+    'in-social': 'socialBattery',
+    'in-masking': 'masking'
+  };
+
+  const CHECKIN_PAIRS = [
+    ['in-energy', 'val-energy'],
+    ['in-sensory', 'val-sensory'],
+    ['in-social', 'val-social'],
+    ['in-masking', 'val-masking']
+  ];
+
+  const defaultState = {
+    settings: {
+      theme: 'calm-dark',
+      fontSize: 'normal',
+      reducedMotion: false,
+      reminderMin: 25,
+      breakMin: 5
+    },
+    entries: [],
+    ideas: [],
+    focusSessions: []
+  };
+
+  let state = loadState();
+  let timerInterval = null;
+  let timerSeconds = 15 * 60;
+  let blockMin = 15;
+  let timerRunning = false;
+  let timerMode = 'focus';
+  let focusRemaining = 0;
+  let focusSinceBreak = 0;
+  let nextReminderAt = 0;
+  let lastTickAt = 0;
+  let currentSession = null;
+  let deferredInstallPrompt = null;
+  let editingEntryId = null;
+  let editingIdeaId = null;
+
+  // Helpers
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return structuredClone(defaultState);
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object') return structuredClone(defaultState);
+      return normalizeState(parsed);
+    } catch {
+      return structuredClone(defaultState);
     }
+  }
 
-    function posicionar(novoIndice) {
-      indice = Math.max(0, Math.min(quantidade - 1, novoIndice));
-      coluna.scrollTop = indice * ALTURA_ITEM_ROLETA;
-      // Repete depois de anexar ao documento, quando a rolagem já pode ser aplicada
-      requestAnimationFrame(() => { coluna.scrollTop = indice * ALTURA_ITEM_ROLETA; });
-      marcar();
-    }
-
-    function escolher(novoIndice, suave) {
-      const alvo = Math.max(0, Math.min(quantidade - 1, novoIndice));
-      if (alvo === indice && suave) return;
-      posicionar(alvo);
-      if (aoEscolher) aoEscolher(indice);
-    }
-
-    function renderizar(rotulos, indiceInicial) {
-      quantidade = rotulos.length;
-      coluna.replaceChildren();
-      rotulos.forEach((rotuloItem, i) => {
-        const item = el('div', 'roleta__item', rotuloItem);
-        item.setAttribute('role', 'option');
-        item.addEventListener('click', () => escolher(i, false));
-        coluna.appendChild(item);
-      });
-      posicionar(indiceInicial);
-    }
-
-    coluna.addEventListener('scroll', () => {
-      const novo = Math.max(0, Math.min(quantidade - 1, Math.round(coluna.scrollTop / ALTURA_ITEM_ROLETA)));
-      if (novo !== indice && quantidade) {
-        indice = novo;
-        marcar();
-        if (aoEscolher) aoEscolher(indice);
-      }
-    });
-    coluna.addEventListener('keydown', evento => {
-      if (evento.key === 'ArrowDown') { evento.preventDefault(); escolher(indice + 1, false); }
-      else if (evento.key === 'ArrowUp') { evento.preventDefault(); escolher(indice - 1, false); }
-    });
-
+  function normalizeState(raw) {
     return {
-      elemento: coluna,
-      renderizar,
-      posicionar,
-      quantidade: () => quantidade
+      settings: sanitizeSettings(raw.settings),
+      entries: Array.isArray(raw.entries) ? raw.entries.filter(isValidEntry) : [],
+      ideas: Array.isArray(raw.ideas) ? raw.ideas.filter(isValidIdea) : [],
+      focusSessions: Array.isArray(raw.focusSessions) ? raw.focusSessions.filter(isValidSession) : []
     };
   }
 
-  function formatarDataCurta(valor) {
-    const { ano, mes, dia } = partesDaData(valor);
-    return `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
+  function sanitizeSettings(raw) {
+    const s = { ...defaultState.settings, ...(raw && typeof raw === 'object' ? raw : {}) };
+    if (!THEMES.includes(s.theme)) s.theme = defaultState.settings.theme;
+    if (!FONT_SIZES.includes(s.fontSize)) s.fontSize = defaultState.settings.fontSize;
+    s.reducedMotion = s.reducedMotion === true;
+    if (!REMINDER_OPTIONS.includes(s.reminderMin)) s.reminderMin = defaultState.settings.reminderMin;
+    if (!BREAK_OPTIONS.includes(s.breakMin)) s.breakMin = defaultState.settings.breakMin;
+    return s;
   }
 
-  // Caixa com a data; ao clicar, abre a roleta compacta (dia, mês e ano)
-  function criarSeletorData(valorInicial, aoMudar) {
-    const partes = partesDaData(valorInicial);
-    let ano = partes.ano;
-    let mes = partes.mes;
-    let dia = partes.dia;
-    const area = el('div', 'seletor-data');
-    const caixa = el('button', 'seletor-data__caixa');
-    caixa.type = 'button';
-    caixa.setAttribute('aria-expanded', 'false');
-    const painel = el('div', 'seletor-data__painel');
-    painel.hidden = true;
-    const roleta = el('div', 'roleta');
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      showToast('Espaço local cheio. Exporte um backup em JSON.');
+    }
+  }
 
-    function valorAtual() {
-      return `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
-    }
-    function diasDoMes() {
-      return new Date(ano, mes, 0).getDate();
-    }
-    function atualizarCaixa() {
-      caixa.textContent = formatarDataCurta(valorAtual());
-    }
-    function emitir() {
-      atualizarCaixa();
-      if (aoMudar) aoMudar(valorAtual());
-    }
-    function ajustarDias() {
-      const total = diasDoMes();
-      if (dia > total) dia = total;
-      const rotulos = Array.from({ length: total }, (_, i) => String(i + 1));
-      if (colDia.quantidade() !== total) colDia.renderizar(rotulos, dia - 1);
-      else colDia.posicionar(dia - 1);
-    }
+  function escapeHTML(str = '') {
+    return String(str).replace(/[&<>"']/g, (ch) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+  }
 
-    const colDia = criarColunaRoleta('Dia', indice => { dia = indice + 1; emitir(); });
-    const colMes = criarColunaRoleta('Mês', indice => { mes = indice + 1; ajustarDias(); emitir(); });
-    const colAno = criarColunaRoleta('Ano', indice => { ano = ANO_MINIMO_ROLETA + indice; ajustarDias(); emitir(); });
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.remove('hidden');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add('hidden'), 3000);
+  }
 
-    colMes.renderizar(MESES_ROLETA, mes - 1);
-    const anos = Array.from({ length: ANO_MAXIMO_ROLETA - ANO_MINIMO_ROLETA + 1 }, (_, i) => String(ANO_MINIMO_ROLETA + i));
-    colAno.renderizar(anos, ano - ANO_MINIMO_ROLETA);
-    colDia.renderizar(Array.from({ length: diasDoMes() }, (_, i) => String(i + 1)), dia - 1);
+  function formatDateBR(iso) {
+    return new Date(iso).toLocaleDateString('pt-BR', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
 
-    roleta.appendChild(colDia.elemento);
-    roleta.appendChild(colMes.elemento);
-    roleta.appendChild(colAno.elemento);
+  function toLocalInputValue(value) {
+    const d = new Date(value);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
 
-    const acoes = el('div', 'seletor-data__acoes');
-    const botaoHoje = el('button', 'botao-discreto seletor-data__botao', 'Hoje');
-    botaoHoje.type = 'button';
-    botaoHoje.addEventListener('click', () => definir(dataLocalParaCampo(new Date()), true));
-    const botaoPronto = el('button', 'botao-principal seletor-data__botao', 'Pronto');
-    botaoPronto.type = 'button';
-    botaoPronto.addEventListener('click', fechar);
-    acoes.appendChild(botaoHoje);
-    acoes.appendChild(botaoPronto);
+  function toDayKey(value) {
+    return toLocalInputValue(value).slice(0, 10);
+  }
 
-    painel.appendChild(roleta);
-    painel.appendChild(acoes);
-    area.appendChild(caixa);
-    area.appendChild(painel);
+  function toMin(seconds) {
+    return Math.round(seconds / 60);
+  }
 
-    function abrir() {
-      painel.hidden = false;
-      caixa.setAttribute('aria-expanded', 'true');
-      ajustarDias();
-      colMes.posicionar(mes - 1);
-      colAno.posicionar(ano - ANO_MINIMO_ROLETA);
-      document.addEventListener('pointerdown', aoClicarFora);
-      document.addEventListener('keydown', aoTeclar);
-    }
-    function fechar() {
-      painel.hidden = true;
-      caixa.setAttribute('aria-expanded', 'false');
-      document.removeEventListener('pointerdown', aoClicarFora);
-      document.removeEventListener('keydown', aoTeclar);
-    }
-    function aoClicarFora(evento) {
-      if (!area.contains(evento.target)) fechar();
-    }
-    function aoTeclar(evento) {
-      if (evento.key === 'Escape') fechar();
-    }
-    caixa.addEventListener('click', () => (painel.hidden ? abrir() : fechar()));
+  function chartWidth(id) {
+    const width = document.getElementById(id).clientWidth;
+    return width ? Math.max(260, Math.min(680, width - 4)) : 680;
+  }
 
-    function definir(novo, emitirMudanca) {
-      const p = partesDaData(novo);
-      ano = p.ano;
-      mes = p.mes;
-      dia = p.dia;
-      colMes.posicionar(mes - 1);
-      colAno.posicionar(ano - ANO_MINIMO_ROLETA);
-      ajustarDias();
-      if (emitirMudanca) emitir();
-      else atualizarCaixa();
-    }
+  function sortedNewest(list, key = 'createdAt') {
+    return [...list].sort((a, b) => b[key].localeCompare(a[key]));
+  }
 
-    atualizarCaixa();
-    return {
-      elemento: area,
-      valor: valorAtual,
-      definir: novo => definir(novo, false)
+  function checkedLabel(name) {
+    const input = document.querySelector(`input[name="${name}"]:checked`);
+    return input ? input.closest('.choice').textContent.trim() : '';
+  }
+
+  function isValidEntry(e) {
+    return e && typeof e === 'object'
+      && typeof e.id === 'string'
+      && typeof e.createdAt === 'string' && !Number.isNaN(Date.parse(e.createdAt))
+      && typeof e.stateTag === 'string'
+      && typeof e.notes === 'string'
+      && ['energy', 'sensoryLoad', 'socialBattery', 'masking'].every((k) => Number.isFinite(e[k]));
+  }
+
+  function isValidIdea(i) {
+    return i && typeof i === 'object'
+      && typeof i.id === 'string'
+      && typeof i.title === 'string'
+      && typeof i.createdAt === 'string' && !Number.isNaN(Date.parse(i.createdAt))
+      && typeof i.status === 'string' && i.status in STATUS_LABELS
+      && Array.isArray(i.tags);
+  }
+
+  function isValidSession(s) {
+    return s && typeof s === 'object'
+      && typeof s.id === 'string'
+      && typeof s.startedAt === 'string' && !Number.isNaN(Date.parse(s.startedAt))
+      && ['focusSeconds', 'breakSeconds', 'breaksTaken'].every((k) => Number.isFinite(s[k]));
+  }
+
+  // Inicialização
+  function init() {
+    document.getElementById('header-date').textContent =
+      new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+
+    applySettings();
+    bindIntro();
+    bindUpdates();
+    bindNavigation();
+    bindCheckin();
+    bindVault();
+    bindUnblock();
+    bindTimer();
+    bindSettings();
+    bindPWA();
+
+    let resizeTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (document.getElementById('tab-patterns').classList.contains('active')) renderPatterns();
+      }, 150);
+    });
+
+    resetCheckinForm();
+    resetIdeaForm();
+    resetCycle();
+    restoreTimer();
+    updateTimerDisplay();
+    renderEntries();
+    renderIdeas();
+    renderTimerLog();
+    renderPatterns();
+  }
+
+  // Introdução (antes da página inicial)
+  function bindIntro() {
+    const intro = document.getElementById('intro');
+    if (localStorage.getItem(INTRO_KEY) === '1') return;
+
+    const slides = [...intro.querySelectorAll('.intro-slide')];
+    const dots = document.getElementById('intro-dots');
+    const prev = document.getElementById('btn-intro-prev');
+    const next = document.getElementById('btn-intro-next');
+    let current = 0;
+
+    dots.innerHTML = slides.map(() => '<span class="intro-dot"></span>').join('');
+
+    const show = (index) => {
+      current = index;
+      slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+      [...dots.children].forEach((dot, i) => dot.classList.toggle('active', i === index));
+      prev.classList.toggle('hidden', index === 0);
+      next.textContent = index === slides.length - 1 ? 'Começar' : 'Próximo';
+      next.focus({ preventScroll: true });
     };
-  }
 
-  let seletorEscrever = null;
-
-  // Data escolhida com a hora atual; sem escolha, vale o momento de agora
-  function dataDoRegistro() {
-    return dataComHoraDoRegistro(seletorEscrever ? seletorEscrever.valor() : '', new Date().toISOString());
-  }
-
-  function inicializarEscrever() {
-    seletorEscrever = criarSeletorData(dataLocalParaCampo(new Date()));
-    $('seletor-data-registro').replaceWith(seletorEscrever.elemento);
-    seletorEscrever.elemento.id = 'seletor-data-registro';
-
-    renderizarSelecoesEscrever();
-    atualizarBotaoGuardar();
-
-    inicializarEditorFormatado(document.querySelector('.editor-formatado--folha'));
-    $('texto-livre').addEventListener('input', atualizarBotaoGuardar);
-    $('me-de-pergunta').addEventListener('click', sortearAnca);
-    $('anca-outra').addEventListener('click', sortearAnca);
-    $('anca-dispensar').addEventListener('click', dispensarAnca);
-    $('guardar-registro').addEventListener('click', guardarRegistro);
-  }
-
-  // ---------- B. Espelho ----------
-  function renderizarResumo() {
-    const contagemTipos = armazenamento.contar('type');
-    const lista = $('distribuicao-tipos');
-    lista.replaceChildren();
-
-    for (const tipo of TIPOS) {
-      const item = el('li');
-      item.appendChild(document.createTextNode(tipo.rotulo));
-      item.appendChild(el('span', 'distribuicao__numero', String(contagemTipos.get(tipo.id) || 0)));
-      lista.appendChild(item);
-    }
-  }
-
-  // Lista ordenada de recorrências para um campo; clique aplica o filtro correspondente
-  function renderizarRecorrencias(contagem, destino, filtroAlvo) {
-    destino.replaceChildren();
-    const pares = Array.from(contagem.entries())
-      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR'));
-    if (!pares.length) {
-      destino.appendChild(el('span', 'nota-discreta', 'Nada registrado ainda.'));
-      return;
-    }
-
-    for (const [valor, total] of pares) {
-      const ativo = estado[filtroAlvo] === valor;
-      destino.appendChild(criarChip(valor + ' · ' + total, ativo, () => {
-        estado[filtroAlvo] = ativo ? '' : valor;
-        estado.limiteVisiveis = 8;
-        atualizarFiltrosEspelho();
-        renderizarRegistros();
-      }, 'chip--contagem'));
-    }
-  }
-
-  function preencherSelect(select, rotuloTodos, valores, selecionado) {
-    select.replaceChildren();
-    const opcaoTodos = el('option', '', rotuloTodos);
-    opcaoTodos.value = '';
-    select.appendChild(opcaoTodos);
-    for (const valor of valores) {
-      const opcao = el('option', '', valor);
-      opcao.value = valor;
-      select.appendChild(opcao);
-    }
-    select.value = valores.includes(selecionado) ? selecionado : '';
-  }
-
-  function atualizarFiltrosEspelho() {
-    const mentesPresentes = Array.from(armazenamento.contar('mentes', true).keys())
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    const sentimentosPresentes = Array.from(armazenamento.contar('sentimentos', true).keys())
-      .sort((a, b) => a.localeCompare(b, 'pt-BR'));
-
-    preencherSelect($('filtro-mente'), 'Todas as mentes', mentesPresentes, estado.filtroMente);
-    preencherSelect($('filtro-sentimento'), 'Todos os sentimentos', sentimentosPresentes, estado.filtroSentimento);
-    estado.filtroMente = $('filtro-mente').value;
-    estado.filtroSentimento = $('filtro-sentimento').value;
-    $('limpar-filtros').hidden = !estado.filtroMente && !estado.filtroSentimento;
-
-    renderizarRecorrencias(armazenamento.contar('mentes', true), $('recorrencia-mentes'), 'filtroMente');
-    renderizarRecorrencias(armazenamento.contar('sentimentos', true), $('recorrencia-sentimentos'), 'filtroSentimento');
-  }
-
-  function iniciarEdicaoRegistro(registro) {
-    estado.apagarPendente = null;
-    estado.edicao = {
-      id: registro.id,
-      data: dataLocalParaCampo(new Date(registro.createdAt)),
-      texto: registro.text,
-      tipo: registro.type,
-      sentimentos: new Set(registro.sentimentos),
-      mentes: new Set(registro.mentes)
-    };
-    renderizarRegistros();
-    const campo = Array.from(document.querySelectorAll('[data-editar-texto]'))
-      .find(no => no.dataset.editarTexto === registro.id);
-    if (campo) {
-      campo.focus();
-      campo.setSelectionRange(campo.value.length, campo.value.length);
-    }
-  }
-
-  function criarCartaoRegistro(registro) {
-    const cartao = el('article', 'registro');
-    const meta = el('div', 'registro__meta');
-    meta.appendChild(el('span', 'registro__data',
-      armazenamento.formatarData(registro.createdAt) + ' · ' + armazenamento.formatarHora(registro.createdAt)));
-    const tipo = armazenamento.rotuloTipo(registro.type);
-    if (tipo) meta.appendChild(el('span', 'registro__tipo', tipo));
-    cartao.appendChild(meta);
-
-    if (registro.anchorQuestion) {
-      cartao.appendChild(el('blockquote', 'registro__anca', registro.anchorQuestion));
-    }
-
-    const editando = Boolean(estado.edicao && estado.edicao.id === registro.id);
-    if (editando) {
-      const edicao = el('div', 'registro__edicao');
-      edicao.appendChild(el('p', 'grupo__rotulo', 'Data do registro'));
-      const seletorData = criarSeletorData(estado.edicao.data, valor => { estado.edicao.data = valor; });
-      edicao.appendChild(seletorData.elemento);
-      const campo = el('textarea', 'registro__editar-texto editor-texto');
-      campo.value = estado.edicao.texto;
-      campo.rows = 7;
-      campo.spellcheck = true;
-      campo.dataset.editarTexto = registro.id;
-      campo.setAttribute('aria-label', 'Editar texto do registro');
-      campo.addEventListener('input', () => { estado.edicao.texto = campo.value; });
-      const wrapEditor = el('div', 'editor-formatado editor-formatado--edicao');
-      wrapEditor.appendChild(el('div', 'editor-previa'));
-      wrapEditor.appendChild(campo);
-      edicao.appendChild(el('p', 'dica-formatacao', 'Para formatar, use **negrito**, *itálico* ou - lista.'));
-      edicao.appendChild(wrapEditor);
-      inicializarEditorFormatado(wrapEditor);
-
-      function criarGrupoEdicao(rotulo, opcoes, estaSelecionado, aoAlternar) {
-        const grupo = el('div', 'registro__grupo-edicao');
-        grupo.appendChild(el('p', 'grupo__rotulo', rotulo));
-        const linha = el('div', 'chip-linha');
-        const botoes = [];
-        for (const opcao of opcoes) {
-          const botao = criarChip(opcao.rotulo, estaSelecionado(opcao), () => {
-            aoAlternar(opcao);
-            for (const item of botoes) {
-              item.botao.setAttribute('aria-pressed', String(estaSelecionado(item.opcao)));
-            }
-          });
-          botoes.push({ botao, opcao });
-          linha.appendChild(botao);
-        }
-        grupo.appendChild(linha);
-        return grupo;
+    const finish = () => {
+      if (document.getElementById('intro-skip').checked) {
+        localStorage.setItem(INTRO_KEY, '1');
       }
+      intro.classList.add('hidden');
+    };
 
-      edicao.appendChild(criarGrupoEdicao(
-        'Tipo de registro',
-        TIPOS.map(t => ({ valor: t.id, rotulo: t.rotulo })),
-        opcao => estado.edicao.tipo === opcao.valor,
-        opcao => { estado.edicao.tipo = estado.edicao.tipo === opcao.valor ? '' : opcao.valor; }
-      ));
-      edicao.appendChild(criarGrupoEdicao(
-        'Como estou me sentindo',
-        SENTIMENTOS.map(valor => ({ valor, rotulo: valor })),
-        opcao => estado.edicao.sentimentos.has(opcao.valor),
-        opcao => {
-          if (estado.edicao.sentimentos.has(opcao.valor)) estado.edicao.sentimentos.delete(opcao.valor);
-          else estado.edicao.sentimentos.add(opcao.valor);
-        }
-      ));
-      edicao.appendChild(criarGrupoEdicao(
-        'Estou com a mente',
-        MENTES.map(valor => ({ valor, rotulo: valor })),
-        opcao => estado.edicao.mentes.has(opcao.valor),
-        opcao => {
-          if (estado.edicao.mentes.has(opcao.valor)) estado.edicao.mentes.delete(opcao.valor);
-          else estado.edicao.mentes.add(opcao.valor);
-        }
-      ));
-
-      const status = el('p', 'registro__status');
-      status.setAttribute('role', 'status');
-      const acoes = el('div', 'registro__edicao-acoes');
-      const salvar = el('button', 'botao-principal', 'Salvar alterações');
-      salvar.type = 'button';
-      salvar.addEventListener('click', () => {
-        const atualizado = armazenamento.atualizar(registro.id, {
-          text: campo.value,
-          type: estado.edicao.tipo,
-          sentimentos: Array.from(estado.edicao.sentimentos),
-          mentes: Array.from(estado.edicao.mentes),
-          createdAt: dataComHoraDoRegistro(estado.edicao.data, registro.createdAt)
-        });
-        if (!atualizado) {
-          status.textContent = 'Não foi possível salvar. Mantenha texto, tipo, sentimento e mente preenchidos.';
-          return;
-        }
-        estado.edicao = null;
-        estado.apagarPendente = null;
-        renderizarEspelho();
-      });
-      const cancelarEdicao = el('button', 'botao-discreto', 'Cancelar edição');
-      cancelarEdicao.type = 'button';
-      cancelarEdicao.addEventListener('click', () => {
-        estado.edicao = null;
-        renderizarRegistros();
-      });
-      acoes.appendChild(salvar);
-      acoes.appendChild(cancelarEdicao);
-      edicao.appendChild(acoes);
-      edicao.appendChild(status);
-      cartao.appendChild(edicao);
-      return cartao;
-    }
-
-    const corpo = el('div', 'registro__texto registro__texto-formatado');
-    anexarTextoFormatado(corpo, registro.text);
-    cartao.appendChild(corpo);
-
-    if (registro.mentes.length || registro.sentimentos.length) {
-      const etiquetas = el('div', 'registro__etiquetas');
-      for (const mente of registro.mentes) etiquetas.appendChild(el('span', 'etiqueta etiqueta--mente', mente));
-      for (const sentimento of registro.sentimentos) {
-        etiquetas.appendChild(el('span', 'etiqueta etiqueta--sentimento', sentimento));
-      }
-      cartao.appendChild(etiquetas);
-    }
-
-    // Edição e exclusão inline em cada registro salvo; apagar pede confirmação
-    const rodape = el('div', 'registro__rodape');
-    const acoes = el('div', 'registro__acoes');
-    const pendente = estado.apagarPendente === registro.id;
-
-    if (pendente) {
-      rodape.appendChild(el('span', 'registro__confirmacao', 'Apagar este registro?'));
-    } else {
-      const editar = el('button', 'link-discreto registro__acao registro__editar', 'Editar');
-      editar.type = 'button';
-      editar.addEventListener('click', () => iniciarEdicaoRegistro(registro));
-      acoes.appendChild(editar);
-    }
-
-    const apagar = el('button', 'link-discreto registro__acao registro__apagar',
-      pendente ? 'Confirmar apagar' : 'Apagar');
-    apagar.type = 'button';
-    apagar.addEventListener('click', () => {
-      if (estado.apagarPendente === registro.id) {
-        if (armazenamento.apagar(registro.id)) {
-          estado.apagarPendente = null;
-          estado.edicao = null;
-          renderizarEspelho();
-        }
+    prev.addEventListener('click', () => show(Math.max(0, current - 1)));
+    next.addEventListener('click', () => {
+      if (current === slides.length - 1) {
+        finish();
       } else {
-        estado.apagarPendente = registro.id;
-        renderizarRegistros();
+        show(current + 1);
       }
     });
-    acoes.appendChild(apagar);
 
-    if (pendente) {
-      const cancelar = el('button', 'link-discreto registro__acao registro__apagar', 'Cancelar');
-      cancelar.type = 'button';
-      cancelar.addEventListener('click', () => {
-        estado.apagarPendente = null;
-        renderizarRegistros();
-      });
-      acoes.appendChild(cancelar);
-    }
-    rodape.appendChild(acoes);
-    cartao.appendChild(rodape);
-    return cartao;
+    intro.classList.remove('hidden');
+    show(0);
   }
 
-  function renderizarRegistros() {
-    const lista = $('lista-registros');
-    lista.replaceChildren();
+  // Versão & atualizações
+  function bindUpdates() {
+    document.getElementById('app-version').textContent = `${APP_VERSION} (${APP_DATE})`;
 
-    const todos = armazenamento.listar();
-    const filtrados = todos.filter(r =>
-      (!estado.filtroMente || r.mentes.includes(estado.filtroMente)) &&
-      (!estado.filtroSentimento || r.sentimentos.includes(estado.filtroSentimento))
+    document.getElementById('btn-update').addEventListener('click', () => window.location.reload());
+    document.getElementById('btn-update-later').addEventListener('click', () => {
+      document.getElementById('update-banner').classList.add('hidden');
+    });
+
+    checkForUpdate();
+    setInterval(checkForUpdate, UPDATE_CHECK_MS);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') checkForUpdate();
+    });
+  }
+
+  async function checkForUpdate() {
+    if (!navigator.onLine) return;
+    try {
+      const response = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      if (typeof data.version === 'string' && data.version !== APP_VERSION) {
+        document.getElementById('update-text').textContent =
+          `🆕 Nova atualização disponível (versão ${data.version}).`;
+        document.getElementById('update-banner').classList.remove('hidden');
+      }
+    } catch {
+      // Sem conexão ou arquivo indisponível: tenta de novo na próxima verificação.
+    }
+  }
+
+  // Navegação por abas
+  function bindNavigation() {
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+        window.scrollTo(0, 0);
+
+        if (btn.dataset.tab === 'patterns') renderPatterns();
+      });
+    });
+  }
+
+  // Aba 1: Check-in
+  function bindCheckin() {
+    CHECKIN_PAIRS.forEach(([inId, valId]) => {
+      const input = document.getElementById(inId);
+      const out = document.getElementById(valId);
+      input.addEventListener('input', () => { out.textContent = input.value; });
+    });
+
+    document.getElementById('btn-new-prompt').addEventListener('click', () => {
+      const box = document.getElementById('prompt-display');
+      const pick = PROMPTS_AHSD[Math.floor(Math.random() * PROMPTS_AHSD.length)];
+      box.textContent = pick;
+      box.classList.remove('hidden');
+    });
+
+    document.getElementById('checkin-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const date = new Date(document.getElementById('in-date').value);
+      if (Number.isNaN(date.getTime())) {
+        showToast('Informe uma data e hora válidas.');
+        return;
+      }
+
+      const oe = {};
+      document.querySelectorAll('[data-oe]').forEach((el) => {
+        oe[el.dataset.oe] = Number(el.value);
+      });
+
+      const data = {
+        createdAt: date.toISOString(),
+        energy: Number(document.getElementById('in-energy').value),
+        sensoryLoad: Number(document.getElementById('in-sensory').value),
+        socialBattery: Number(document.getElementById('in-social').value),
+        masking: Number(document.getElementById('in-masking').value),
+        stateTag: document.getElementById('in-state-tag').value,
+        notes: document.getElementById('in-notes').value.trim(),
+        oe
+      };
+
+      if (editingEntryId) {
+        const target = state.entries.find((item) => item.id === editingEntryId);
+        if (target) Object.assign(target, data);
+        showToast('Registro atualizado.');
+      } else {
+        state.entries.push({
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+          ...data
+        });
+        showToast('Check-in registrado localmente.');
+      }
+
+      saveState();
+      resetCheckinForm();
+      renderEntries();
+    });
+
+    document.getElementById('btn-cancel-checkin').addEventListener('click', resetCheckinForm);
+
+    document.getElementById('search-entries').addEventListener('input', renderEntries);
+    document.getElementById('filter-entries-date').addEventListener('input', renderEntries);
+    document.getElementById('btn-clear-entries-date').addEventListener('click', () => {
+      document.getElementById('filter-entries-date').value = '';
+      renderEntries();
+    });
+  }
+
+  function syncCheckinOutputs() {
+    CHECKIN_PAIRS.forEach(([inId, valId]) => {
+      document.getElementById(valId).textContent = document.getElementById(inId).value;
+    });
+  }
+
+  function resetCheckinForm() {
+    editingEntryId = null;
+    document.getElementById('checkin-form').reset();
+    document.getElementById('in-date').value = toLocalInputValue(new Date());
+    syncCheckinOutputs();
+    document.getElementById('btn-save-checkin').textContent = 'Salvar Registro de Hoje';
+    document.getElementById('btn-cancel-checkin').classList.add('hidden');
+  }
+
+  function startEditEntry(entry) {
+    editingEntryId = entry.id;
+    document.getElementById('in-date').value = toLocalInputValue(entry.createdAt);
+    Object.entries(CHECKIN_FIELDS).forEach(([inId, key]) => {
+      document.getElementById(inId).value = entry[key];
+    });
+    const tagSelect = document.getElementById('in-state-tag');
+    if (![...tagSelect.options].some((o) => o.value === entry.stateTag)) {
+      tagSelect.add(new Option(entry.stateTag, entry.stateTag));
+    }
+    tagSelect.value = entry.stateTag;
+    document.querySelectorAll('[data-oe]').forEach((el) => {
+      el.value = entry.oe?.[el.dataset.oe] ?? 0;
+    });
+    document.getElementById('in-notes').value = entry.notes;
+    syncCheckinOutputs();
+    document.getElementById('btn-save-checkin').textContent = 'Salvar Alterações';
+    document.getElementById('btn-cancel-checkin').classList.remove('hidden');
+    document.getElementById('checkin-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderEntries() {
+    const container = document.getElementById('entries-list');
+    const q = document.getElementById('search-entries').value.trim().toLowerCase();
+    const day = document.getElementById('filter-entries-date').value;
+    const filtered = sortedNewest(state.entries).filter((e) =>
+      (!q || e.notes.toLowerCase().includes(q) || e.stateTag.toLowerCase().includes(q)) &&
+      (!day || toDayKey(e.createdAt) === day)
     );
 
-    const filtroAtivo = Boolean(estado.filtroMente || estado.filtroSentimento);
-    if (filtroAtivo) {
-      $('contagem-filtrada').textContent = filtrados.length === 0
-        ? 'Nenhum registro com esse filtro.'
-        : filtrados.length + (filtrados.length === 1 ? ' registro encontrado' : ' registros encontrados') +
-          ' de ' + todos.length + '.';
-    } else {
-      $('contagem-filtrada').textContent = todos.length === 1
-        ? '1 registro' : todos.length + ' registros';
-    }
-
-    const visiveis = filtrados.slice(0, estado.limiteVisiveis);
-    for (const registro of visiveis) lista.appendChild(criarCartaoRegistro(registro));
-
-    $('mostrar-mais').hidden = filtrados.length <= visiveis.length;
-  }
-
-  function renderizarEspelho() {
-    const registros = armazenamento.listar();
-    $('espelho-vazio').hidden = registros.length > 0;
-    $('espelho-conteudo').hidden = registros.length === 0;
-    if (!registros.length) return;
-
-    renderizarResumo();
-    atualizarFiltrosEspelho();
-    renderizarRegistros();
-  }
-
-  function inicializarEspelho() {
-    const aoMudarFiltro = campo => evento => {
-      estado[campo] = evento.target.value;
-      estado.limiteVisiveis = 8;
-      atualizarFiltrosEspelho();
-      renderizarRegistros();
-    };
-
-    $('filtro-mente').addEventListener('change', aoMudarFiltro('filtroMente'));
-    $('filtro-sentimento').addEventListener('change', aoMudarFiltro('filtroSentimento'));
-
-    $('limpar-filtros').addEventListener('click', () => {
-      estado.filtroMente = '';
-      estado.filtroSentimento = '';
-      estado.limiteVisiveis = 8;
-      renderizarEspelho();
-    });
-
-    $('mostrar-mais').addEventListener('click', () => {
-      estado.limiteVisiveis += 8;
-      renderizarRegistros();
-    });
-
-    $('exportar-md').addEventListener('click', () => {
-      const total = armazenamento.exportarMd();
-      $('status-exportacao').textContent = 'Cópia .md baixada (' + total + (total === 1 ? ' registro' : ' registros') + ').';
-    });
-
-    $('exportar-pdf').addEventListener('click', () => {
-      const total = armazenamento.exportarPdf();
-      $('status-exportacao').textContent = 'Cópia .pdf baixada (' + total + (total === 1 ? ' registro' : ' registros') + ').';
-    });
-  }
-
-  // ---------- C. Biblioteca ----------
-  function criarCartaoLeitura(leitura) {
-    const detalhes = el('details', 'leitura');
-    const resumo = el('summary');
-    const esquerda = el('div');
-    esquerda.appendChild(el('span', 'leitura__titulo', leitura.titulo));
-    esquerda.appendChild(el('span', 'leitura__resumo', leitura.subtitulo));
-    resumo.appendChild(esquerda);
-
-    const direita = el('div', 'leitura__lado');
-    direita.appendChild(el('span', '', '~' + leitura.minutos + ' min'));
-    direita.appendChild(el('span', 'leitura__sinal'));
-    resumo.appendChild(direita);
-    detalhes.appendChild(resumo);
-
-    const corpo = el('div', 'leitura__corpo');
-    for (const paragrafo of leitura.paragrafos) {
-      const p = el('p');
-      textoFormatado(p, paragrafo);
-      corpo.appendChild(p);
-    }
-
-    // Referências opcionais (links externos), renderizadas sem innerHTML.
-    if (Array.isArray(leitura.referencias) && leitura.referencias.length) {
-      const blocoRef = el('div', 'leitura__referencias');
-      blocoRef.appendChild(el('p', 'leitura__referencias-titulo', 'Referências:'));
-      const listaRef = el('ul', 'leitura__referencias-lista');
-      for (const ref of leitura.referencias) {
-        if (!ref || !ref.url) continue;
-        const item = el('li');
-        const link = document.createElement('a');
-        link.className = 'leitura__referencia-link';
-        link.textContent = ref.rotulo || ref.url;
-        link.href = ref.url;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        item.appendChild(link);
-        listaRef.appendChild(item);
-      }
-      if (listaRef.childNodes.length) {
-        blocoRef.appendChild(listaRef);
-        corpo.appendChild(blocoRef);
-      }
-    }
-
-    detalhes.appendChild(corpo);
-    return detalhes;
-  }
-
-  function renderizarTemasLeituras() {
-    const linha = $('temas-leituras');
-    linha.replaceChildren();
-    for (const tema of TEMAS_LEITURAS) {
-      linha.appendChild(criarChip(tema, estado.temaLeitura === tema, () => {
-        estado.temaLeitura = estado.temaLeitura === tema ? '' : tema;
-        renderizarTemasLeituras();
-        renderizarLeituras();
-      }));
-    }
-  }
-
-  function renderizarLeituras() {
-    const lista = $('lista-leituras');
-    lista.replaceChildren();
-
-    for (const leitura of LEITURAS) {
-      if (!estado.temaLeitura || leitura.temas.includes(estado.temaLeitura)) {
-        lista.appendChild(criarCartaoLeitura(leitura));
-      }
-    }
-  }
-
-  function inicializarBiblioteca() {
-    renderizarTemasLeituras();
-    renderizarLeituras();
-  }
-
-  // ---------- D. Sobre ----------
-  async function copiarTexto(texto) {
-    try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(texto);
-        return true;
-      }
-    } catch (_) { /* tenta a alternativa abaixo */ }
-
-    try {
-      const campo = el('textarea', 'oculto');
-      campo.value = texto;
-      document.body.appendChild(campo);
-      campo.select();
-      const copiado = document.execCommand('copy');
-      campo.remove();
-      return copiado;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function inicializarSobre() {
-    $('copiar-email').addEventListener('click', async () => {
-      const ok = await copiarTexto($('email-contato').textContent.trim());
-      $('status-email').textContent = ok ? 'E-mail copiado.' : 'Não foi possível copiar; selecione e copie o e-mail acima.';
-    });
-  }
-
-  // ---------- Verificação de nova versão na origem ----------
-  // A cada abertura (ou retorno à aba), consulta versao.json direto na origem.
-  // Se houver versão mais recente, mostra um aviso inline na primeira página.
-  let ultimaVerificacao = 0;
-
-  function versaoEhMaior(remota, local) {
-    const a = String(remota).split('.').map(parte => parseInt(parte, 10));
-    const b = String(local).split('.').map(parte => parseInt(parte, 10));
-    if (a.some(Number.isNaN) || b.some(Number.isNaN)) return String(remota) !== String(local);
-    for (let i = 0; i < Math.max(a.length, b.length); i++) {
-      const x = a[i] || 0;
-      const y = b[i] || 0;
-      if (x !== y) return x > y;
-    }
-    return false;
-  }
-
-  async function verificarAtualizacao() {
-    const agora = Date.now();
-    if (agora - ultimaVerificacao < 60000) return; // evita consultas repetidas em segundos
-    ultimaVerificacao = agora;
-    try {
-      const resposta = await fetch('./versao.json', { cache: 'no-store' });
-      if (!resposta.ok) return;
-      const dados = await resposta.json();
-      if (dados && typeof dados.versao === 'string' && versaoEhMaior(dados.versao, VERSAO_APP)) {
-        $('aviso-atualizacao').hidden = false;
-      }
-    } catch (_) {
-      // Sem conexão ou origem indisponível: nenhum aviso é mostrado.
-    }
-  }
-
-  async function aplicarAtualizacao() {
-    const botao = $('botao-atualizar');
-    botao.disabled = true;
-    botao.textContent = 'Atualizando…';
-    try {
-      if ('serviceWorker' in navigator) {
-        const registro = await navigator.serviceWorker.getRegistration();
-        if (registro) {
-          const controladorAnterior = navigator.serviceWorker.controller;
-          const novoControlador = new Promise(resolve => {
-            navigator.serviceWorker.addEventListener('controllerchange', () => {
-              if (navigator.serviceWorker.controller !== controladorAnterior) resolve();
-            }, { once: true });
-          });
-          // Força a busca de um novo sw.js; o cache muda de nome e substitui os arquivos
-          await registro.update();
-          // Aguarda o novo worker assumir (skipWaiting + clients.claim), no máximo 2 s
-          await Promise.race([novoControlador, new Promise(resolve => setTimeout(resolve, 2000))]);
-        }
-      }
-    } catch (_) {
-      // Mesmo sem service worker, recarrega a página para buscar a versão atualizada.
-    }
-    window.location.reload();
-  }
-
-  function inicializarAtualizacao() {
-    $('botao-atualizar').addEventListener('click', aplicarAtualizacao);
-    verificarAtualizacao();
-    document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible') verificarAtualizacao();
-    });
-  }
-
-  // ---------- PWA: service worker silencioso, apenas para funcionar offline ----------
-  function registrarServiceWorker() {
-    if (!('serviceWorker' in navigator)) return;
-    const origemSegura = location.protocol === 'https:' ||
-      location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (!origemSegura) return;
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // Sem notificações nem avisos: o aplicativo segue funcionando normalmente.
-    });
-  }
-
-  // ---------- Primeira abertura (boas-vindas) ----------
-  const CHAVE_BOAS_VINDAS = 'diario-ahsd.boasvindas.v1';
-  const CHAVE_BOAS_VINDAS_ANTIGA = 'diario-nd.boasvindas.v1';
-
-  function boasVindasJaVistas() {
-    try {
-      if (localStorage.getItem(CHAVE_BOAS_VINDAS) === '1') return true;
-      // Migra a marca da apresentação feita em versões anteriores
-      if (localStorage.getItem(CHAVE_BOAS_VINDAS_ANTIGA) === '1') {
-        localStorage.setItem(CHAVE_BOAS_VINDAS, '1');
-        localStorage.removeItem(CHAVE_BOAS_VINDAS_ANTIGA);
-        return true;
-      }
-      return false;
-    } catch (_) { return false; }
-  }
-
-  function marcarBoasVindasVistas() {
-    try { localStorage.setItem(CHAVE_BOAS_VINDAS, '1'); } catch (_) { /* segue sem persistir */ }
-  }
-
-  function inicializarBoasVindas() {
-    // Aplica o tema já na primeira abertura (o toggle fica oculto, mas as cores
-    // respeitam a preferência do sistema e a escolha salva).
-    inicializarTema();
-
-    const secao = $('boas-vindas');
-    if (!secao) { iniciarAplicativo(); return; }
-    if (boasVindasJaVistas()) {
-      secao.hidden = true;
-      iniciarAplicativo();
+    if (!filtered.length) {
+      container.innerHTML = '<p class="muted">Nenhum registro encontrado.</p>';
       return;
     }
 
-    const cenas = Array.from(secao.querySelectorAll('.boas-vindas__cena[data-cena]'));
-    const btnPrev = $('cena-anterior');
-    const btnNext = $('cena-proxima');
-    const btnPular = $('cena-pular');
-    const pontos = $('cena-pontos');
-    const dica = $('cena-dica');
-    let indice = 0;
+    container.innerHTML = filtered.map((e) => {
+      const topOE = Object.entries(e.oe || {})
+        .filter(([, v]) => v >= 2)
+        .map(([k]) => `<span class="tag">${escapeHTML(OE_LABELS[k] || k)}</span>`)
+        .join('');
 
-    pontos.replaceChildren();
-    cenas.forEach((_, i) => {
-      const p = el('span', 'cena__ponto');
-      p.dataset.ponto = String(i);
-      pontos.appendChild(p);
-    });
+      return `
+        <article class="entry-item">
+          <div class="item-top">
+            <div>
+              <strong>${escapeHTML(e.stateTag)}</strong>
+              <div class="item-meta">${escapeHTML(formatDateBR(e.createdAt))}</div>
+            </div>
+            <div class="item-actions">
+              <button class="mini-btn" data-edit-entry="${escapeHTML(e.id)}" title="Editar registro">✏️</button>
+              <button class="mini-btn" data-del-entry="${escapeHTML(e.id)}" title="Excluir registro">🗑️</button>
+            </div>
+          </div>
+          <div class="item-meta">
+            Energia: ${e.energy}/5 • Sensorial: ${e.sensoryLoad}/5 • Social: ${e.socialBattery}/5 • Masking: ${e.masking}/3
+          </div>
+          ${e.notes ? `<p class="pre-line" style="margin-top:0.45rem;">${escapeHTML(e.notes)}</p>` : ''}
+          ${topOE ? `<div class="tags-row">${topOE}</div>` : ''}
+        </article>
+      `;
+    }).join('');
 
-    function renderizarCena() {
-      cenas.forEach((cena, i) => { cena.hidden = i !== indice; });
-      pontos.querySelectorAll('.cena__ponto').forEach((p, i) => {
-        p.classList.toggle('ativo', i === indice);
+    container.querySelectorAll('[data-edit-entry]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = state.entries.find((item) => item.id === btn.dataset.editEntry);
+        if (target) startEditEntry(target);
       });
-      btnPrev.hidden = indice === 0;
-      const ultima = indice === cenas.length - 1;
-      btnNext.textContent = ultima ? '✓' : '→';
-      btnNext.setAttribute('aria-label', ultima ? 'Começar a usar o diário' : 'Próxima cena');
-      dica.textContent = ultima ? 'Tudo pronto para começar' : 'Toque na seta para continuar';
-    }
-
-    function concluir() {
-      document.removeEventListener('keydown', aoTeclar);
-      marcarBoasVindasVistas();
-      secao.hidden = true;
-      document.body.classList.remove('boas-vindas-ativa');
-      window.scrollTo(0, 0);
-      iniciarAplicativo();
-    }
-
-    // No documento, para que as setas do teclado funcionem já na abertura,
-    // antes de qualquer clique (foco ainda está no corpo da página).
-    function aoTeclar(evento) {
-      if (evento.key === 'ArrowRight') { evento.preventDefault(); btnNext.click(); }
-      if (evento.key === 'ArrowLeft') { evento.preventDefault(); if (indice > 0) btnPrev.click(); }
-    }
-
-    btnPrev.addEventListener('click', () => {
-      if (indice > 0) { indice -= 1; renderizarCena(); }
     });
-    btnNext.addEventListener('click', () => {
-      if (indice < cenas.length - 1) { indice += 1; renderizarCena(); }
-      else { concluir(); }
-    });
-    btnPular.addEventListener('click', concluir);
 
-    document.addEventListener('keydown', aoTeclar);
-    document.body.classList.add('boas-vindas-ativa');
-    secao.hidden = false;
-    renderizarCena();
+    container.querySelectorAll('[data-del-entry]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (editingEntryId === btn.dataset.delEntry) resetCheckinForm();
+        state.entries = state.entries.filter((item) => item.id !== btn.dataset.delEntry);
+        saveState();
+        renderEntries();
+      });
+    });
   }
 
-  function iniciarAplicativo() {
-    inicializarAbas();
-    inicializarEscrever();
-    inicializarEspelho();
-    inicializarBiblioteca();
-    inicializarSobre();
-    renderizarEspelho();
-    registrarServiceWorker();
-    inicializarAtualizacao();
+  // Aba 2: Cofre de Hiperfocos
+  function bindVault() {
+    document.getElementById('idea-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const title = document.getElementById('idea-title').value.trim();
+      if (!title) return;
+
+      const tagsRaw = document.getElementById('idea-tags').value;
+      const tags = tagsRaw.split(',').map((t) => t.trim()).filter(Boolean);
+
+      const data = {
+        title,
+        description: document.getElementById('idea-desc').value.trim(),
+        status: document.getElementById('idea-status').value,
+        tags,
+        nextStep: document.getElementById('idea-step').value.trim()
+      };
+
+      if (editingIdeaId) {
+        const target = state.ideas.find((i) => i.id === editingIdeaId);
+        if (target) Object.assign(target, data);
+        showToast('Ideia atualizada.');
+      } else {
+        state.ideas.unshift({
+          id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+          ...data,
+          createdAt: new Date().toISOString()
+        });
+        showToast('Ideia guardada no cofre.');
+      }
+
+      saveState();
+      resetIdeaForm();
+      renderIdeas();
+    });
+
+    document.getElementById('btn-cancel-idea').addEventListener('click', resetIdeaForm);
+
+    document.getElementById('filter-idea-status').addEventListener('change', renderIdeas);
+    document.getElementById('filter-ideas-date').addEventListener('input', renderIdeas);
+    document.getElementById('btn-clear-ideas-date').addEventListener('click', () => {
+      document.getElementById('filter-ideas-date').value = '';
+      renderIdeas();
+    });
   }
 
-  // ---------- Inicialização ----------
-  inicializarBoasVindas();
+  function resetIdeaForm() {
+    editingIdeaId = null;
+    document.getElementById('idea-form').reset();
+    document.getElementById('btn-save-idea').textContent = 'Guardar no Cofre';
+    document.getElementById('btn-cancel-idea').classList.add('hidden');
+  }
+
+  function startEditIdea(idea) {
+    editingIdeaId = idea.id;
+    document.getElementById('idea-title').value = idea.title;
+    document.getElementById('idea-desc').value = idea.description || '';
+    document.getElementById('idea-status').value = idea.status;
+    document.getElementById('idea-tags').value = (idea.tags || []).join(', ');
+    document.getElementById('idea-step').value = idea.nextStep || '';
+    document.getElementById('btn-save-idea').textContent = 'Salvar Alterações';
+    document.getElementById('btn-cancel-idea').classList.remove('hidden');
+    document.getElementById('idea-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderIdeas() {
+    const container = document.getElementById('ideas-list');
+    const status = document.getElementById('filter-idea-status').value;
+    const day = document.getElementById('filter-ideas-date').value;
+    const list = sortedNewest(state.ideas).filter((i) =>
+      (status === 'all' || i.status === status) &&
+      (!day || toDayKey(i.createdAt) === day)
+    );
+
+    if (!list.length) {
+      container.innerHTML = '<p class="muted">Nenhum hiperfoco neste filtro.</p>';
+      return;
+    }
+
+    container.innerHTML = list.map((idea) => `
+      <article class="idea-item">
+        <div class="item-top">
+          <div>
+            <strong>${escapeHTML(idea.title)}</strong>
+            <div class="item-meta">${escapeHTML(formatDateBR(idea.createdAt))}</div>
+          </div>
+          <div class="item-actions">
+            <button class="mini-btn" data-edit-idea="${escapeHTML(idea.id)}" title="Editar ideia">✏️</button>
+            <button class="mini-btn" data-del-idea="${escapeHTML(idea.id)}" title="Excluir ideia">🗑️</button>
+          </div>
+        </div>
+        ${idea.description ? `<p class="small pre-line" style="margin-bottom:0.4rem;">${escapeHTML(idea.description)}</p>` : ''}
+        ${idea.nextStep ? `<p class="item-meta">👉 Próximo passo: ${escapeHTML(idea.nextStep)}</p>` : ''}
+        <div class="tags-row" style="align-items:center; justify-content:space-between; margin-top:0.6rem;">
+          <div class="tags-row" style="margin:0;">
+            ${(idea.tags || []).map((t) => `<span class="tag">#${escapeHTML(t)}</span>`).join('')}
+          </div>
+          <select class="input-compact" data-status-idea="${escapeHTML(idea.id)}">
+            ${Object.entries(STATUS_LABELS).map(([val, label]) =>
+              `<option value="${val}" ${idea.status === val ? 'selected' : ''}>${label}</option>`
+            ).join('')}
+          </select>
+        </div>
+      </article>
+    `).join('');
+
+    container.querySelectorAll('[data-edit-idea]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = state.ideas.find((i) => i.id === btn.dataset.editIdea);
+        if (target) startEditIdea(target);
+      });
+    });
+
+    container.querySelectorAll('[data-del-idea]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (editingIdeaId === btn.dataset.delIdea) resetIdeaForm();
+        state.ideas = state.ideas.filter((i) => i.id !== btn.dataset.delIdea);
+        saveState();
+        renderIdeas();
+      });
+    });
+
+    container.querySelectorAll('[data-status-idea]').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        const target = state.ideas.find((i) => i.id === sel.dataset.statusIdea);
+        if (target) {
+          target.status = sel.value;
+          saveState();
+          renderIdeas();
+        }
+      });
+    });
+  }
+
+  // Aba 3: Desbloqueio & Timer Gentil
+  function bindUnblock() {
+    const form = document.getElementById('unblock-form');
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const weight = checkedLabel('weight');
+      const criterion = checkedLabel('criterion');
+      const costImperfect = document.getElementById('unblock-cost-imperfect').value.trim();
+      const costStuck = document.getElementById('unblock-cost-stuck').value.trim();
+      const micro = document.getElementById('unblock-micro').value.trim();
+
+      state.ideas.unshift({
+        id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+        title: `Desbloqueio: ${weight}`,
+        description: [
+          `Critério de "bom o suficiente": ${criterion}`,
+          `Se sair imperfeito: ${costImperfect || '—'}`,
+          `Se ficar travado: ${costStuck || '—'}`
+        ].join('\n'),
+        nextStep: micro || 'Fazer 2 minutos sem editar',
+        status: 'active',
+        tags: ['desbloqueio'],
+        createdAt: new Date().toISOString()
+      });
+
+      saveState();
+      form.reset();
+      renderIdeas();
+      setTimerMinutes(5);
+      showToast('Enviado ao cofre! Timer ajustado para 5 min sem pressão.');
+    });
+
+    document.getElementById('btn-clear-unblock').addEventListener('click', () => form.reset());
+  }
+
+  function bindTimer() {
+    document.querySelectorAll('.timer-preset').forEach((btn) => {
+      btn.addEventListener('click', () => setTimerMinutes(Number(btn.dataset.min)));
+    });
+
+    document.getElementById('btn-timer-toggle').addEventListener('click', () => {
+      if (timerRunning) {
+        pauseTimer();
+      } else {
+        startTimer();
+      }
+    });
+
+    document.getElementById('btn-timer-reset').addEventListener('click', () => setTimerMinutes(15));
+
+    document.getElementById('timer-reminder').addEventListener('change', (e) => {
+      state.settings.reminderMin = Number(e.target.value);
+      nextReminderAt = state.settings.reminderMin * 60;
+      saveState();
+    });
+
+    document.getElementById('timer-break').addEventListener('change', (e) => {
+      state.settings.breakMin = Number(e.target.value);
+      saveState();
+    });
+
+    document.getElementById('btn-break-now').addEventListener('click', startBreak);
+    document.getElementById('btn-snooze').addEventListener('click', snoozeReminder);
+  }
+
+  function updateTimerDisplay() {
+    const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+    const s = String(timerSeconds % 60).padStart(2, '0');
+    document.getElementById('timer-display').textContent = `${m}:${s}`;
+  }
+
+  function syncTimerButton() {
+    document.getElementById('btn-timer-toggle').textContent =
+      timerRunning ? 'Pausar' : (currentSession ? 'Continuar' : 'Iniciar');
+  }
+
+  function resetCycle() {
+    focusSinceBreak = 0;
+    nextReminderAt = state.settings.reminderMin * 60;
+  }
+
+  function newSession() {
+    return {
+      id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+      startedAt: new Date().toISOString(),
+      blockMin,
+      reminderMin: state.settings.reminderMin,
+      breakMin: state.settings.breakMin,
+      focusSeconds: 0,
+      breakSeconds: 0,
+      breaksTaken: 0
+    };
+  }
+
+  function setTimerMinutes(min) {
+    pauseTimer();
+    saveSession(false);
+    hideReminder();
+    blockMin = min;
+    timerMode = 'focus';
+    timerSeconds = min * 60;
+    updateTimerDisplay();
+    document.getElementById('timer-label').textContent = `Bloco gentil de ${min} minutos`;
+  }
+
+  function startTimer() {
+    if (timerRunning) return;
+    if (timerMode === 'focus' && timerSeconds <= 0) {
+      timerSeconds = blockMin * 60;
+      updateTimerDisplay();
+    }
+    if (!currentSession) currentSession = newSession();
+
+    timerRunning = true;
+    lastTickAt = Date.now();
+    syncTimerButton();
+    document.getElementById('timer-label').textContent = timerMode === 'break'
+      ? `☕ Pausa de descanso — ${state.settings.breakMin} min, sem cobrança`
+      : 'Em andamento — sem pressa, apenas presença';
+    timerInterval = setInterval(tick, 1000);
+  }
+
+  function pauseTimer() {
+    timerRunning = false;
+    clearInterval(timerInterval);
+    syncTimerButton();
+    persistTimer();
+  }
+
+  function persistTimer() {
+    try {
+      if (!currentSession) {
+        localStorage.removeItem(TIMER_KEY);
+        return;
+      }
+      localStorage.setItem(TIMER_KEY, JSON.stringify({
+        session: currentSession,
+        timerMode,
+        timerSeconds,
+        focusRemaining,
+        focusSinceBreak,
+        nextReminderAt,
+        blockMin
+      }));
+    } catch {
+      // Armazenamento cheio: o timer continua funcionando sem a cópia de segurança.
+    }
+  }
+
+  function restoreTimer() {
+    try {
+      const snap = JSON.parse(localStorage.getItem(TIMER_KEY) || 'null');
+      if (!snap || !isValidSession(snap.session)) return;
+      currentSession = snap.session;
+      timerMode = snap.timerMode === 'break' ? 'break' : 'focus';
+      timerSeconds = Math.max(0, Number(snap.timerSeconds) || 0);
+      focusRemaining = Math.max(0, Number(snap.focusRemaining) || 0);
+      focusSinceBreak = Math.max(0, Number(snap.focusSinceBreak) || 0);
+      nextReminderAt = Number(snap.nextReminderAt) || state.settings.reminderMin * 60;
+      blockMin = Number(snap.blockMin) || 15;
+      document.getElementById('timer-label').textContent = 'Sessão anterior recuperada — toque em Continuar.';
+      syncTimerButton();
+    } catch {
+      localStorage.removeItem(TIMER_KEY);
+    }
+  }
+
+  function stopTimerForDataChange() {
+    pauseTimer();
+    hideReminder();
+    currentSession = null;
+    persistTimer();
+    timerMode = 'focus';
+    timerSeconds = blockMin * 60;
+    updateTimerDisplay();
+    resetCycle();
+    document.getElementById('timer-label').textContent = 'Pronto para começar sem pressão';
+  }
+
+  function tick() {
+    const now = Date.now();
+    const elapsed = Math.floor((now - lastTickAt) / 1000);
+    if (elapsed < 1) return;
+    lastTickAt += elapsed * 1000;
+
+    const step = Math.min(elapsed, timerSeconds);
+    if (timerMode === 'focus') {
+      currentSession.focusSeconds += step;
+      focusSinceBreak += step;
+    } else {
+      currentSession.breakSeconds += step;
+    }
+    timerSeconds -= step;
+    updateTimerDisplay();
+    persistTimer();
+
+    if (timerSeconds <= 0) {
+      if (timerMode === 'break') {
+        endBreak();
+      } else {
+        finishBlock();
+      }
+      return;
+    }
+
+    if (timerMode === 'focus' && focusSinceBreak >= nextReminderAt) {
+      showReminder();
+    }
+  }
+
+  function finishBlock() {
+    pauseTimer();
+    saveSession(true);
+    document.getElementById('timer-label').textContent = '✨ Bloco concluído! Descanse ou comece outro.';
+    showToast('Bloco de tempo finalizado.');
+  }
+
+  function endBreak() {
+    pauseTimer();
+    timerMode = 'focus';
+    timerSeconds = focusRemaining;
+    updateTimerDisplay();
+    resetCycle();
+    document.getElementById('timer-label').textContent = 'Pausa concluída. Quando quiser, retome o foco.';
+    showToast('Pausa concluída. Bom retorno!');
+  }
+
+  function showReminder() {
+    pauseTimer();
+    const mins = toMin(focusSinceBreak);
+    const breakMin = state.settings.breakMin;
+    document.getElementById('reminder-text').textContent =
+      `Você está focado(a) há cerca de ${mins} min. Descanse pelo menos ${breakMin} min — sem tela, se possível.`;
+    document.getElementById('btn-break-now').textContent = `Fazer pausa de ${breakMin} min`;
+    document.getElementById('timer-label').textContent = 'Lembrete de pausa — escolha abaixo.';
+    document.getElementById('reminder-modal').classList.remove('hidden');
+    document.getElementById('btn-break-now').focus();
+  }
+
+  function hideReminder() {
+    document.getElementById('reminder-modal').classList.add('hidden');
+  }
+
+  function startBreak() {
+    hideReminder();
+    currentSession.breaksTaken += 1;
+    focusRemaining = timerSeconds;
+    timerMode = 'break';
+    timerSeconds = state.settings.breakMin * 60;
+    updateTimerDisplay();
+    renderTimerLog();
+    startTimer();
+  }
+
+  function snoozeReminder() {
+    hideReminder();
+    nextReminderAt = focusSinceBreak + SNOOZE_MIN * 60;
+    startTimer();
+  }
+
+  function saveSession(completed) {
+    if (currentSession && (currentSession.focusSeconds > 0 || currentSession.breakSeconds > 0)) {
+      currentSession.completed = completed;
+      currentSession.endedAt = new Date().toISOString();
+      state.focusSessions.push(currentSession);
+      saveState();
+    }
+    currentSession = null;
+    persistTimer();
+    resetCycle();
+    syncTimerButton();
+    renderTimerLog();
+  }
+
+  function renderTimerLog() {
+    const today = toDayKey(new Date());
+    const allSessions = currentSession ? [...state.focusSessions, currentSession] : state.focusSessions;
+    const breaksToday = allSessions
+      .filter((s) => toDayKey(s.startedAt) === today)
+      .reduce((total, s) => total + s.breaksTaken, 0);
+    document.getElementById('timer-breaks-today').textContent = breaksToday;
+
+    const box = document.getElementById('timer-log');
+    const list = sortedNewest(state.focusSessions, 'startedAt').slice(0, 10);
+    if (!list.length) {
+      box.innerHTML = '<p class="muted">Nenhuma sessão registrada ainda. Inicie um bloco para começar o registro.</p>';
+      return;
+    }
+
+    box.innerHTML = list.map((s) => `
+      <article class="entry-item">
+        <div class="item-top">
+          <strong>${escapeHTML(formatDateBR(s.startedAt))}</strong>
+          <span class="item-meta">${s.completed ? '✅ Concluído' : '⏸️ Interrompido'}</span>
+        </div>
+        <div class="item-meta">
+          Foco: ${toMin(s.focusSeconds)} min • Pausas feitas: ${s.breaksTaken} • Descanso: ${toMin(s.breakSeconds)} min
+        </div>
+      </article>
+    `).join('');
+  }
+
+  // Aba 4: Padrões & Gráficos SVG
+  function renderFocusChart() {
+    const box = document.getElementById('focus-chart');
+    const summary = document.getElementById('focus-summary');
+    const byDay = {};
+    state.focusSessions.forEach((s) => {
+      const key = toDayKey(s.startedAt);
+      if (!byDay[key]) byDay[key] = { focus: 0, rest: 0, breaks: 0 };
+      byDay[key].focus += s.focusSeconds;
+      byDay[key].rest += s.breakSeconds;
+      byDay[key].breaks += s.breaksTaken;
+    });
+
+    const days = Object.keys(byDay).sort().slice(-30);
+    if (!days.length) {
+      box.innerHTML = '<p class="muted">Use o Timer Gentil para visualizar seus tempos de foco e pausa.</p>';
+      summary.textContent = '';
+      return;
+    }
+
+    const w = chartWidth('focus-chart');
+    const h = 230;
+    const pad = 34;
+    const base = h - pad;
+    const totals = days.map((d) => ({ focus: toMin(byDay[d].focus), rest: toMin(byDay[d].rest) }));
+    const maxVal = Math.max(...totals.map((t) => t.focus + t.rest), 1);
+    const slot = (w - pad * 2) / days.length;
+    const barW = Math.min(36, slot * 0.6);
+    const scale = (min) => (min / maxVal) * (h - pad * 2);
+    const labelEvery = Math.max(1, Math.ceil((days.length * 28) / (w - pad * 2)));
+
+    const bars = days.map((d, i) => {
+      const t = totals[i];
+      const x = pad + i * slot + (slot - barW) / 2;
+      const fh = scale(t.focus);
+      const rh = scale(t.rest);
+      return `
+        <g>
+          <title>${d}: ${t.focus} min de foco • ${t.rest} min de pausa • ${byDay[d].breaks} pausas</title>
+          <rect x="${x}" y="${base - fh}" width="${barW}" height="${fh}" fill="var(--accent)" rx="3" />
+          <rect x="${x}" y="${base - fh - rh}" width="${barW}" height="${rh}" fill="var(--calm)" rx="3" />
+          <text x="${x + barW / 2}" y="${base + 14}" text-anchor="middle" font-size="9" fill="var(--text-muted)">${i % labelEvery === 0 ? d.slice(8) : ''}</text>
+        </g>
+      `;
+    }).join('');
+
+    box.innerHTML = `
+      <svg viewBox="0 0 ${w} ${h}" style="width:100%; max-width:720px; height:auto;">
+        <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${base}" stroke="var(--border)" />
+        <line x1="${pad}" y1="${base}" x2="${w - pad}" y2="${base}" stroke="var(--border)" />
+        <text x="${pad - 6}" y="${pad + 4}" text-anchor="end" font-size="10" fill="var(--text-muted)">${maxVal} min</text>
+        <text x="${pad - 6}" y="${base}" text-anchor="end" font-size="10" fill="var(--text-muted)">0</text>
+        ${bars}
+      </svg>
+    `;
+
+    const sumFocus = totals.reduce((a, t) => a + t.focus, 0);
+    const sumRest = totals.reduce((a, t) => a + t.rest, 0);
+    const sumBreaks = days.reduce((a, d) => a + byDay[d].breaks, 0);
+    summary.textContent = `Últimos ${days.length} dias com registro: ${sumFocus} min de foco • ${sumRest} min de pausa • ${sumBreaks} pausas feitas`;
+  }
+
+  function renderPatterns() {
+    renderFocusChart();
+
+    const chartBox = document.getElementById('chart-container');
+    const oeBox = document.getElementById('oe-summary');
+    const insightsBox = document.getElementById('insights-box');
+
+    const recent = sortedNewest(state.entries).slice(0, 30).reverse();
+
+    if (recent.length < 2) {
+      chartBox.innerHTML = '<p class="muted">Registre ao menos 2 check-ins para visualizar o gráfico.</p>';
+      oeBox.innerHTML = '<p class="muted">Sem dados suficientes ainda.</p>';
+      insightsBox.innerHTML = '<p class="muted">Os padrões aparecerão aqui conforme seus registros.</p>';
+      return;
+    }
+
+    const w = chartWidth('chart-container');
+    const h = 210;
+    const pad = 28;
+    const stepX = (w - pad * 2) / (recent.length - 1);
+    const toY = (val) => h - pad - ((val - 1) / 4) * (h - pad * 2);
+
+    const energyPts = recent.map((e, i) => `${pad + i * stepX},${toY(e.energy)}`).join(' ');
+    const sensoryPts = recent.map((e, i) => `${pad + i * stepX},${toY(e.sensoryLoad)}`).join(' ');
+
+    chartBox.innerHTML = `
+      <svg viewBox="0 0 ${w} ${h}" style="width:100%; max-width:720px; height:auto;">
+        <line x1="${pad}" y1="${pad}" x2="${pad}" y2="${h - pad}" stroke="var(--border)" />
+        <line x1="${pad}" y1="${h - pad}" x2="${w - pad}" y2="${h - pad}" stroke="var(--border)" />
+        <polyline fill="none" stroke="var(--accent)" stroke-width="3" points="${energyPts}" />
+        <polyline fill="none" stroke="var(--danger)" stroke-width="2.5" stroke-dasharray="5,4" points="${sensoryPts}" />
+        ${recent.map((e, i) => `
+          <circle cx="${pad + i * stepX}" cy="${toY(e.energy)}" r="4" fill="var(--accent)" />
+          <circle cx="${pad + i * stepX}" cy="${toY(e.sensoryLoad)}" r="3.5" fill="var(--danger)" />
+        `).join('')}
+      </svg>
+      <div class="item-meta" style="margin-top:0.35rem;">
+        <span style="color:var(--accent);">● Energia Mental</span> &nbsp;&nbsp;
+        <span style="color:var(--danger);">● Carga Sensorial</span>
+      </div>
+    `;
+
+    // Médias OE
+    const totals = { intellectual: 0, imaginative: 0, emotional: 0, sensory: 0, psychomotor: 0 };
+    recent.forEach((e) => {
+      Object.keys(totals).forEach((k) => {
+        totals[k] += Number(e.oe?.[k] || 0);
+      });
+    });
+
+    oeBox.innerHTML = Object.entries(totals).map(([k, sum]) => {
+      const avg = sum / recent.length;
+      const pct = Math.round((avg / 3) * 100);
+      return `
+        <div class="oe-bar-row">
+          <span>${OE_LABELS[k]}</span>
+          <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <span>${avg.toFixed(1)}/3</span>
+        </div>
+      `;
+    }).join('');
+
+    // Insights simples baseados nos registros
+    const avgEnergy = recent.reduce((a, b) => a + b.energy, 0) / recent.length;
+    const avgSensory = recent.reduce((a, b) => a + b.sensoryLoad, 0) / recent.length;
+    const avgMasking = recent.reduce((a, b) => a + b.masking, 0) / recent.length;
+
+    const notes = [];
+    if (avgSensory >= 3.5) notes.push('⚡ Sua carga sensorial média está alta. Considere mais pausas sem tela e redução de ruído.');
+    if (avgMasking >= 2) notes.push('🎭 Custo de masking elevado nos últimos registros — reserve tempo de autenticidade sem demanda social.');
+    if (avgEnergy <= 2.3) notes.push('🔋 Energia mental baixa: priorize descanso real em vez de forçar produtividade.');
+    if (!notes.length) notes.push('🌿 Seus indicadores médios estão relativamente equilibrados no recorte recente.');
+
+    insightsBox.innerHTML = notes.map((n) => `<div class="entry-item">${escapeHTML(n)}</div>`).join('');
+  }
+
+  // Aba 5: Configurações & Exportação
+  function applySettings() {
+    const html = document.documentElement;
+    html.setAttribute('data-theme', state.settings.theme);
+    html.setAttribute('data-font', state.settings.fontSize);
+    html.setAttribute('data-reduced-motion', String(state.settings.reducedMotion));
+
+    document.getElementById('set-theme').value = state.settings.theme;
+    document.getElementById('set-font').value = state.settings.fontSize;
+    document.getElementById('set-reduced-motion').checked = state.settings.reducedMotion;
+    document.getElementById('timer-reminder').value = String(state.settings.reminderMin);
+    document.getElementById('timer-break').value = String(state.settings.breakMin);
+  }
+
+  function bindSettings() {
+    document.getElementById('set-theme').addEventListener('change', (e) => {
+      state.settings.theme = e.target.value;
+      saveState();
+      applySettings();
+    });
+
+    document.getElementById('set-font').addEventListener('change', (e) => {
+      state.settings.fontSize = e.target.value;
+      saveState();
+      applySettings();
+    });
+
+    document.getElementById('set-reduced-motion').addEventListener('change', (e) => {
+      state.settings.reducedMotion = e.target.checked;
+      saveState();
+      applySettings();
+    });
+
+    document.getElementById('btn-export-pdf').addEventListener('click', exportPDF);
+
+    document.getElementById('btn-export-json').addEventListener('click', () => {
+      downloadFile(`nucleo-ahsd-backup-${dateStamp()}.json`, JSON.stringify(state, null, 2), 'application/json');
+    });
+
+    document.getElementById('btn-export-md').addEventListener('click', () => {
+      const lines = ['# Relatório Núcleo AH/SD\n', `Gerado em: ${new Date().toLocaleString('pt-BR')}\n\n## Registros\n`];
+      sortedNewest(state.entries).forEach((e) => {
+        lines.push(`### ${formatDateBR(e.createdAt)} — ${e.stateTag}`);
+        lines.push(`- Energia: ${e.energy}/5 | Sensorial: ${e.sensoryLoad}/5 | Social: ${e.socialBattery}/5 | Masking: ${e.masking}/3`);
+        if (e.notes) lines.push(`\n${e.notes}\n`);
+      });
+      downloadFile(`relatorio-terapia-ahsd-${dateStamp()}.md`, lines.join('\n'), 'text/markdown');
+    });
+
+    document.getElementById('input-import-json').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const imported = JSON.parse(text);
+        if (!imported || !Array.isArray(imported.entries) || !Array.isArray(imported.ideas)) {
+          throw new Error('Formato inválido');
+        }
+        stopTimerForDataChange();
+        state = normalizeState(imported);
+        saveState();
+        applySettings();
+        resetCheckinForm();
+        resetIdeaForm();
+        resetCycle();
+        renderEntries();
+        renderIdeas();
+        renderTimerLog();
+        renderPatterns();
+        showToast('Backup restaurado com sucesso.');
+      } catch {
+        showToast('Arquivo JSON inválido.');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-wipe-data').addEventListener('click', () => {
+      if (confirm('Tem certeza que deseja apagar todos os registros e ideias deste dispositivo?')) {
+        stopTimerForDataChange();
+        state = structuredClone(defaultState);
+        saveState();
+        applySettings();
+        resetCheckinForm();
+        resetIdeaForm();
+        resetCycle();
+        renderEntries();
+        renderIdeas();
+        renderTimerLog();
+        renderPatterns();
+        showToast('Dados locais apagados.');
+      }
+    });
+  }
+
+  function dateStamp() {
+    return toDayKey(new Date());
+  }
+
+  function downloadFile(filename, content, type) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportPDF() {
+    const rows = sortedNewest(state.entries).map((e) => `
+      <article>
+        <h3>${escapeHTML(formatDateBR(e.createdAt))} — ${escapeHTML(e.stateTag)}</h3>
+        <p class="meta">Energia: ${e.energy}/5 • Sensorial: ${e.sensoryLoad}/5 • Social: ${e.socialBattery}/5 • Masking: ${e.masking}/3</p>
+        ${e.notes ? `<p class="notes">${escapeHTML(e.notes)}</p>` : ''}
+      </article>
+    `).join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Relatório Núcleo AH/SD</title>
+  <style>
+    body { font-family: system-ui, sans-serif; color: #1a1a1a; margin: 2rem; font-size: 11pt; line-height: 1.5; }
+    h1 { font-size: 18pt; margin-bottom: 0.25rem; }
+    h3 { font-size: 11pt; margin-bottom: 0.15rem; }
+    .meta { font-size: 9pt; color: #555; }
+    .notes { white-space: pre-wrap; margin-top: 0.3rem; }
+    article { border-bottom: 1px solid #ccc; padding: 0.6rem 0; page-break-inside: avoid; }
+  </style>
+</head>
+<body>
+  <h1>Relatório Núcleo AH/SD</h1>
+  <p class="meta">Gerado em: ${escapeHTML(new Date().toLocaleString('pt-BR'))}</p>
+  ${rows || '<p>Nenhum registro.</p>'}
+</body>
+</html>`;
+
+    const frame = document.createElement('iframe');
+    frame.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0;';
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const win = frame.contentWindow;
+    win.addEventListener('afterprint', () => frame.remove());
+    win.focus();
+    win.print();
+  }
+
+  // PWA Service Worker & Instalação
+  function bindPWA() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const installBtn = document.getElementById('btn-install');
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      installBtn.classList.remove('hidden');
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      installBtn.classList.add('hidden');
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
 })();
